@@ -1,7 +1,7 @@
 // Opens the calendar offline: answers from the saved copy and refreshes it in the background.
 // Only this app's own files are saved. Calendar data and GitHub requests never pass through here.
 const CACHE = 'planning-calendar';
-const FILES = ['./', 'manifest.json', 'icon.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'manifest.json', 'fonts/gabarito.woff2', 'fonts/atkinson.woff2', 'icon.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png'];
 const URLS = FILES.map(f => new URL(f, self.registration.scope).href), HOME = URLS[0];
 
 self.addEventListener('install', e => e.waitUntil(
