@@ -655,8 +655,29 @@ const wdIx = s => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(s.to
 const moIx = s => MO.findIndex(m => m.toLowerCase().startsWith(s.toLowerCase().slice(0, 3)));
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/* "I want to schedule an event for 8am to wash shoes" is about washing shoes: drop the talking around it. */
+function unwrap(text) {
+  let s = text.replace(/\s+/g, ' ').trim(), kind = null, cut = false;
+  if (!/[a-z]/.test(s) && s.split(' ').length > 3) s = s.toLowerCase();
+  const drop = (re, k) => { const m = s.match(re); if (!m || m[0].length >= s.length) return false; s = s.slice(m[0].length); cut = true; if (k) kind = typeof k === 'function' ? k(m) : k; return true; };
+  s = s.replace(/[\s,]+(?:please|pls|thanks|thank you|cheers)[\s.!]*$/i, '');
+  const cal = s.replace(/\s+(?:in|on|to|into|onto)\s+(?:the|my|our)\s+(?:family\s+)?(?:calendar|diary|planner)\b/i, ''); if (cal !== s) { s = cal; drop(/^(?:please\s+)?(?:put|add|stick|pop|enter|write)\s+/i); }
+  for (let n = 0; n < 8; n++) if (!(
+    drop(/^(?:(?:hey|hi|hello|ok|okay)(?:\s+claude)?|please|pls|um+|uh+)[\s,]+/i) ||
+    drop(/^(?:so|also),\s*/i) ||
+    drop(/^(?:make|create|book|schedule|set\s?up|add)\s+(?:an?|my|our)\s+(?=appointment\s+(?:with|at)\b)/i, 'event') ||
+    drop(/^(?:can|could|would|will)\s+you\s+/i) ||
+    drop(/^(?:don['’]?t\s+(?:let\s+(?:me|us)\s+)?forget|remember|remind\s+(?:me|us)|(?:set\s+)?(?:a\s+)?reminder)(?:\s+(?:to|about|that|for)\b|:)?\s+/i, 'task') ||
+    drop(/^(?:i|we)(?:['’]d|\s+would)\s+(?:really\s+)?(?:like|love)(?:\s+to)?\s+/i) ||
+    drop(/^(?:i|we)(?:['’]ve|\s+have)?\s+(?:(?:really|also|just|still)\s+)?(?:want|wanna|need|have|got|gotta|should|must)(?:\s+to(?:\s+be)?)?\s+/i) ||
+    drop(/^(?:i['’]?m|we['’]re|i am|we are|there['’]?s|there is|it['’]s|let['’]s)\s+/i) ||
+    drop(/^(?:schedule|add|create|make|set\s?up|set|put(?:\s+in)?|book(?:\s+in)?|pencil\s+in|plan|enter)\s+(?:(?:me|us)\s+)?(?:in\s+)?(?:(?:an?|the|my|our)\s+)?(?:new\s+)?(?:calendar\s+)?(event|appointment(?!\s+(?:with|at)\b)|reminder|task|to-?do|entry)\b[\s:,]*/i, m => /^(?:event|app)/i.test(m[1]) ? 'event' : /^entry/i.test(m[1]) ? null : 'task') ||
+    drop(/^(?:an?\s+)?(?:new\s+)?event(?:\s*:\s*|\s+(?=(?:for|to|on|at|called|named)\b))/i, 'event'))) break;
+  return { s, kind, cut };
+}
 function parseEntry(text, people, base) {
-  let s = ' ' + text.replace(/[–—]/g, '-').replace(/\s+/g, ' ') + ' ';
+  const un = unwrap(text); let cut = un.cut;
+  let s = ' ' + un.s.replace(/[–—]/g, '-').replace(/\s+/g, ' ') + ' ';
   const out = { date: null, t: null, dur: null, days: null, who: null, rep: null, place: null };
   const eat = (re, fn) => { let hit = false; s = s.replace(re, (...a) => { if (hit) return a[0]; const r = fn(...a); if (r === false) return a[0]; hit = true; return ' '; }); return hit; };
   const P = '(?:\\b(?:on|by|due|before|from|starting)\\s+)?';
@@ -782,8 +803,10 @@ function parseEntry(text, people, base) {
     out.place = p[0].toUpperCase() + p.slice(1);
   });
   s = s.replace(/\s+([,.;:])/g, '$1').replace(/\s+/g, ' ').trim();
-  for (let p; p !== s;) { p = s; s = s.replace(/^(?:on|at|from|by|and|to|,|-|:|&)\s+/i, '').replace(/(?:\s+(?:on|at|from|by|due|and|to|with|for|starting)|\s*[,;:&-])$/i, '').trim(); }
-  out.title = s ? s[0].toUpperCase() + s.slice(1) : '';
+  if (out.t != null || (out.date != null && !/\b(?:by|due|before)\b/i.test(text))) { const v = s.replace(/^(?:schedule|add|pencil in|put in|block out|plan)\s+(?=\S)/i, ''); if (v !== s) { s = v; cut = true; } }
+  for (let p; p !== s;) { p = s; if (cut) s = s.replace(/^(?:for|about|called|named|that|an?|the)\s+(?=\S)/i, ''); s = s.replace(/^(?:on|at|from|by|and|to|,|-|:|&)\s+/i, '').replace(/(?:\s+(?:on|at|from|by|due|and|to|with|for|starting)|\s*[,;:&-])$/i, '').trim(); }
+  if (cut && (/^(?:for|to|at|on|an?|the|called)$/i.test(s) || people.some(p => p.name.toLowerCase() === s.toLowerCase()))) s = /\bappointment\b/i.test(text) ? 'Appointment' : '';
+  out.title = s ? s[0].toUpperCase() + s.slice(1) : ''; out.kind = un.kind;
   out.found = out.date != null || out.t != null || !!out.rep || !!out.place || (out.who != null && out.title.toLowerCase() !== text.trim().toLowerCase());
   return out;
 }
@@ -1579,11 +1602,12 @@ function dropRecs(it, day, scope) {
 
 /* The reader built into the app, for when Claude isn't connected. */
 function planHere(text) {
-  if (/\?\s*$|^\s*(?:please\s+)?(?:move|cancel|delete|remove|change|reschedule|swap|find|fit|plan|when|what|who|how|which|is|are|do|can|could)\b/i.test(text)) return { reply: 'That one needs Claude. Without it I can only add things, like “Swimming Tuesday 4pm”.', changes: [], need: true };
+  const bare = unwrap(text).s;
+  if (/\?\s*$/.test(text) && !/^\s*(?:can|could|would|will)\s+you\b/i.test(text) || /^(?:move|cancel|delete|remove|reschedule|swap|find (?:a|an|some|me|us|time)|fit|change .+ to|when|what|what['’]?s|who|how|which|where|is|are|am|does|do (?:i|we|you)|can|could)\b/i.test(bare)) return { reply: 'That one needs Claude, which isn’t connected yet. For now I can only add simple things, like “Swimming Tuesday 4pm”.', changes: [], need: true };
   const changes = text.replace(/\b(dr|mr|mrs|ms|st)\.\s/gi, '$1 ').replace(/([a-z\d])[.!]\s+/gi, '$1\n').split(/\n+|;|,?\s+(?:and then|then|also)\s+/i).map(s => s.replace(/^[\s\-•*]+|[\s.!]+$/g, '')).filter(Boolean).map(s => {
-    const r = parseEntry(s, people(), today()), task = r.t == null && (r.date == null || /^(?:buy|pay|book|call|ring|email|fix|order|return|renew|clean|send|finish|get|pick up|remember|submit|post)\b|\bby\b/i.test(s));
+    const r = parseEntry(s, people(), today()), task = r.kind ? r.kind === 'task' : r.t == null && (r.date == null || /^(?:wash|do|mow|tidy|vacuum|pack|cook|water|iron|buy|pay|book|call|ring|email|fix|order|return|renew|clean|send|finish|get|pick up|remember|submit|post)\b/i.test(r.title) || /\bby\b/i.test(s));
     const rep = r.rep && { every: { d: 'day', w: 'week', m: 'month', y: 'year' }[r.rep.f], interval: r.rep.n, weekdays: r.rep.by || [], nth: null, until: r.rep.until || null };
-    return { action: 'add', id: null, scope: 'all', occurrence: null, kind: task ? 'task' : 'event', title: r.title || s, date: r.date != null ? toIso(r.date) : r.t != null ? toIso(today()) : null, start: r.t != null ? hhmm(r.t) : null, minutes: r.dur || (task ? 30 : 60), days: r.days || 1, who: (r.who || []).map(id => person(id).name), place: r.place || '', notes: '', repeat: rep, reminder: null };
+    return { action: 'add', id: null, scope: 'all', occurrence: null, kind: task ? 'task' : 'event', title: r.title || (r.found ? 'New event' : s), date: r.date != null ? toIso(r.date) : r.t != null ? toIso(today()) : null, start: r.t != null ? hhmm(r.t) : null, minutes: r.dur || (task ? 30 : 60), days: r.days || 1, who: (r.who || []).map(id => person(id).name), place: r.place || '', notes: '', repeat: rep, reminder: null };
   });
   return { reply: changes.length === 1 ? 'Does this look right?' : 'I found ' + changes.length + ' things. Do they look right?', changes };
 }
@@ -1691,9 +1715,9 @@ function planner(talk) {
     };
     pending = save;
   }
-  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Type or say what’s on, one thing per line. You check it before anything is saved.'),
+  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Claude isn’t connected yet, so keep it simple: one thing per line. You check it before anything is saved.'),
     h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a family lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm', 'Dentist Friday 10:30am', 'Buy school shoes by Friday']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
-    !ai.key && h('button', { class: 'txt', onclick: () => { d.close(); connect(); } }, 'Connect Claude to understand anything'));
+    !ai.key && h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
   log.append(intro);
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
   const fit = () => { const v = visualViewport, gap = Math.max(0, innerHeight - v.height - v.offsetTop); d.style.marginBottom = gap > 80 ? gap + 'px' : ''; d.style.maxHeight = gap > 80 ? v.height - 12 + 'px' : ''; };
