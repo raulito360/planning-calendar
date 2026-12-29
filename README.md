@@ -33,6 +33,7 @@ Never put a Claude key, the family key, an invite link, or a calendar backup in 
 - `sw.js`: opens the app offline and picks up new versions.
 - `manifest.json`, `icon.png`, `icons/`: the home-screen name and icon.
 - `fonts/`: Gabarito and Atkinson Hyperlegible Next.
+- `wrangler.jsonc`: lets Cloudflare set up that sender straight from this repository.
 - `push/`: the Cloudflare Worker that sends reminders. It can't read them.
 - `vendor/`: the official Anthropic JavaScript SDK 1.25.0, bundled with esbuild and loaded only when Claude is used.
 - `licenses/`: licences for the fonts and the SDK.
