@@ -22,7 +22,7 @@
 /* A tear-off wall calendar: red header, white page, big numerals.
    Each person is one solid colour. Anything for everyone is dark ink. */
 :root {
-  --red: #cd2e23; --red-deep: #a82219; --redtext: #b3271d; --on-red: #fff;
+  --red: #cd2e23; --red-deep: #a82219; --redtext: #b3271d; --on-red: #fff; --alert: #b3271d; /* --red is the theme colour, --alert is always red */
   --bg: #fff; --soft: #f4f3f2; --line: #e3e0de; --ink: #231f1e; --dim: #6a625f;
   --fam: #3b3533; --on-fam: #fff; --school: #f0bd2d; --hol: #fde9e6; --shade: rgba(35, 31, 30, .45);
   --display: Gabarito, "Trebuchet MS", system-ui, sans-serif;
@@ -31,13 +31,28 @@
   --hour: 52px; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
-  --red: #8f2219; --red-deep: #701910; --redtext: #ff9084; --bg: #181413; --soft: #241f1d; --line: #3a3330; --ink: #f5f0ee; --dim: #b3a9a5;
+  --red: #8f2219; --red-deep: #701910; --redtext: #ff9084; --alert: #ff9084; --bg: #181413; --soft: #241f1d; --line: #3a3330; --ink: #f5f0ee; --dim: #b3a9a5;
   --fam: #e6dedb; --on-fam: #231f1e; --school: #a37c14; --hol: #3d1f1b; --shade: rgba(0, 0, 0, .6); color-scheme: dark;
 } }
 :root[data-theme=dark] {
-  --red: #8f2219; --red-deep: #701910; --redtext: #ff9084; --bg: #181413; --soft: #241f1d; --line: #3a3330; --ink: #f5f0ee; --dim: #b3a9a5;
+  --red: #8f2219; --red-deep: #701910; --redtext: #ff9084; --alert: #ff9084; --bg: #181413; --soft: #241f1d; --line: #3a3330; --ink: #f5f0ee; --dim: #b3a9a5;
   --fam: #e6dedb; --on-fam: #231f1e; --school: #a37c14; --hol: #3d1f1b; --shade: rgba(0, 0, 0, .6); color-scheme: dark;
 }
+/* theme colours, picked in Settings */
+:root[data-color=blue] { --red: #1f5fbf; --red-deep: #174a97; --redtext: #1b55ab; }
+:root[data-color=blue][data-theme=dark] { --red: #1c4785; --red-deep: #143565; --redtext: #8fbcff; }
+:root[data-color=green] { --red: #2f7339; --red-deep: #235a2b; --redtext: #2a6833; }
+:root[data-color=green][data-theme=dark] { --red: #25572c; --red-deep: #1a4020; --redtext: #8fd699; }
+:root[data-color=teal] { --red: #0b736e; --red-deep: #075954; --redtext: #0a6863; }
+:root[data-color=teal][data-theme=dark] { --red: #0c5450; --red-deep: #083d3a; --redtext: #6fd3cb; }
+:root[data-color=purple] { --red: #6b3fb8; --red-deep: #53308f; --redtext: #6238aa; }
+:root[data-color=purple][data-theme=dark] { --red: #4f3188; --red-deep: #3b2468; --redtext: #c3a6ff; }
+:root[data-color=pink] { --red: #b82a72; --red-deep: #911f59; --redtext: #a82467; }
+:root[data-color=pink][data-theme=dark] { --red: #852053; --red-deep: #65173e; --redtext: #ff94c4; }
+:root[data-color=orange] { --red: #b8500c; --red-deep: #8f3d08; --redtext: #a3460a; }
+:root[data-color=orange][data-theme=dark] { --red: #8a3e0c; --red-deep: #682d07; --redtext: #ffb07a; }
+:root[data-color=charcoal] { --red: #3b3533; --red-deep: #231f1e; --redtext: #3b3533; }
+:root[data-color=charcoal][data-theme=dark] { --red: #4a4340; --red-deep: #332e2b; --redtext: #d9cfcb; }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: var(--full, 100%); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); overflow: hidden; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
@@ -126,7 +141,7 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 .when small { display: block; font: 400 14px/1.25 var(--body); color: var(--dim); }
 .row strong { display: block; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .row em { font-style: normal; color: var(--dim); font-size: 14.5px; overflow-wrap: anywhere; }
-.row em.late { color: var(--redtext); font-weight: 600; }
+.row em.late { color: var(--alert); font-weight: 600; }
 .row.fin strong { text-decoration: line-through; color: var(--dim); font-weight: 400; }
 .go { min-height: 44px; }
 .tick { width: 44px; height: 44px; margin: -4px 0 -4px -9px; display: grid; place-items: center; }
@@ -235,6 +250,8 @@ label > input, label > select, label > textarea { font-weight: 400; }
 .seg2 [aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .pick button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px 0 9px; border-radius: 22px; background: var(--soft); font-weight: 400; font-size: 16px; }
+.themes { display: grid; gap: 14px; }
+.themes .pal { grid-template-columns: repeat(4, 1fr); padding: 4px; }
 .pick button[aria-pressed=true] { background: var(--c, var(--fam)); color: var(--on, var(--on-fam)); font-weight: 600; }
 .pick [aria-pressed=true] .pip { box-shadow: 0 0 0 2px var(--on); }
 .pick.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
@@ -283,7 +300,7 @@ label > input, label > select, label > textarea { font-weight: 400; }
 .code { font: 14px/1.4 ui-monospace, Menlo, monospace; background: var(--soft); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; user-select: all; -webkit-user-select: all; }
 .stat { display: flex; gap: 10px; align-items: center; font-weight: 600; }
 .stat svg { color: #2f7d32; }
-.stat.bad svg { color: var(--redtext); }
+.stat.bad svg { color: var(--alert); }
 
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(144px + var(--sab) - var(--gap, 0px)); margin: 0 auto; max-width: 440px; width: auto; background: var(--fam); color: var(--on-fam); border: 0; border-radius: 14px; padding: 6px 8px 6px 18px; min-height: 50px; align-items: center; gap: 10px; z-index: 99; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); inset-block-start: auto; }
 #toast:popover-open, #toast.show { display: flex; }
@@ -421,6 +438,18 @@ dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 @font-face { font-family: Gabarito; font-weight: 400 900; font-display: block; src: url(fonts/gabarito.woff2) format("woff2"); }
 @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-display: block; src: url(fonts/atkinson.woff2) format("woff2"); }
 </style>
+<script>
+/* Before anything is drawn, so the app never flashes the wrong colours. */
+const paintTheme = (() => {
+  const dark = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement;
+  const paint = p => {
+    if (!p) { try { p = JSON.parse(localStorage.getItem('famcal:prefs')) || {}; } catch (e) { p = {}; } }
+    root.dataset.theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : dark.matches ? 'dark' : 'light'; root.dataset.color = typeof p.color === 'string' ? p.color : 'red';
+    const bar = getComputedStyle(root).getPropertyValue('--red').trim(); document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = bar; });
+  };
+  paint(); dark.addEventListener('change', () => paint()); return paint;
+})();
+</script>
 </head>
 <body>
 <div id="app">
@@ -988,7 +1017,7 @@ fillScreen(); addEventListener('resize', fillScreen); addEventListener('resize',
 /* ---------- Data on this device ---------- */
 let db = cleanDb(store.get('db', { people: [], items: [] }));
 let demo = false, real = null;
-const prefs = Object.assign({ view: 'month', hidden: [], first: 1, hols: inPerth, school: inPerth, find: { dur: 60, days: 14, from: 480, to: 1200, wk: 'any' } }, store.get('prefs', {}));
+const prefs = Object.assign({ theme: 'auto', color: 'red', view: 'month', hidden: [], first: 1, hols: inPerth, school: inPerth, find: { dur: 60, days: 14, from: 480, to: 1200, wk: 'any' } }, store.get('prefs', {}));
 const savePrefs = () => store.set('prefs', prefs);
 let sel = today(), clock = 0;
 const seen = () => { for (const r of [...db.people, ...db.items, ...db.devices]) clock = Math.max(clock, r.u); };
@@ -2235,11 +2264,20 @@ function menu() {
     !PREVIEW && menuRow('bell', 'Reminders', push.on() ? 'On for this device' : 'Get notified, even when the app is closed', act(reminders)),
     menuRow('share', 'Share with family', sync.cfg && !demo ? (sync.look() || {}).text : 'Same calendar on everyone’s phone', act(share)),
     !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', offline ? 'Ready to use offline' : 'Opens like an app and works offline', act(install)),
-    !PREVIEW && menuRow('print', 'Print this month', 'For the fridge', act(printMonth)), menuRow('file', 'Import and back up', 'Bring in Google or Apple calendars', act(files)), !PREVIEW && menuRow('mic', ai.key ? 'Claude is connected' : 'Connect Claude', ai.key ? null : 'Plan by typing or talking', act(connect)), menuRow('gear', 'Settings', null, act(settings))));
+    !PREVIEW && menuRow('print', 'Print this month', 'For the fridge', act(printMonth)), menuRow('file', 'Import and back up', 'Bring in Google or Apple calendars', act(files)), !PREVIEW && menuRow('mic', ai.key ? 'Claude is connected' : 'Connect Claude', ai.key ? null : 'Plan by typing or talking', act(connect)), menuRow('gear', 'Settings', 'Theme, holidays and first day of the week', act(settings))));
+}
+const THEMES = [['red', 'Red', '#cd2e23'], ['orange', 'Orange', '#b8500c'], ['green', 'Green', '#2f7339'], ['teal', 'Teal', '#0b736e'], ['blue', 'Blue', '#1f5fbf'], ['purple', 'Purple', '#6b3fb8'], ['pink', 'Pink', '#b82a72'], ['charcoal', 'Charcoal', '#3b3533']];
+function themePick() {
+  const box = h('div', { class: 'themes' }), choose = o => { Object.assign(prefs, o); savePrefs(); paintTheme(prefs); const f = document.activeElement && document.activeElement.textContent; draw(); [...box.querySelectorAll('button')].filter(b => b.textContent === f).forEach(b => b.focus()); };
+  const draw = () => put(box,
+    h('div', { class: 'pal', role: 'group', 'aria-label': 'Colour' }, THEMES.map(([k, l, c]) => h('button', { style: '--c:' + c + ';--on:#fff', 'aria-pressed': String(prefs.color === k), onclick: () => choose({ color: k }) }, l))),
+    h('div', { class: 'pick', role: 'group', 'aria-label': 'Light or dark' }, [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => h('button', { style: 'padding:0 15px', 'aria-pressed': String(prefs.theme === k), onclick: () => choose({ theme: k }) }, l))));
+  draw(); return box;
 }
 function settings() {
   const first = h('select', { id: 'set-first', onchange: () => { prefs.first = +first.value; savePrefs(); render(); } }, [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => h('option', { value: v }, l))); first.value = prefs.first;
   sheet('Settings', [
+    h('div', { class: 'lab' }, 'Theme', themePick()),
     swRow('WA public holidays', 'To the end of 2029. Some regions hold the King’s Birthday on another day.', prefs.hols, v => { prefs.hols = v; savePrefs(); render(); }, 'set-hols'),
     swRow('WA school holidays', 'Public schools, to October 2030. Check pupil-free days with your school.', prefs.school, v => { prefs.school = v; savePrefs(); render(); }, 'set-school'),
     h('label', {}, 'Week starts on', first),
