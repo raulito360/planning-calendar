@@ -19,7 +19,7 @@ Without a Claude key, it reads one plain sentence per line and nothing is sent t
 
 ## Reminders
 
-Menu, then "Reminders", sends real notifications to an iPhone (iOS 16.4 or later, from the home-screen icon), Android or a computer, even when the app is closed. It needs the free sender in `push/` set up once. Turn reminders on once on each device. With family sharing on, an event added on one device reminds the others too. Each device can also get a morning brief of today and a night brief of tomorrow, at times you choose. Briefs are scheduled three weeks ahead and refreshed whenever the app is opened or a synced device changes something.
+Menu, then "Reminders", sends real notifications to an iPhone (iOS 16.4 or later, from the home-screen icon), Android or a computer, even when the app is closed. It uses the free sender in `push/`, whose address is `PUSH_URL` in `index.html`; a copy of this app should set up its own. Turn reminders on once on each device. With family sharing on, an event added on one device reminds the others too. Each device can also get a morning brief of today and a night brief of tomorrow, at times you choose. Briefs are scheduled three weeks ahead and refreshed whenever the app is opened or a synced device changes something.
 
 ## Where the events are kept
 

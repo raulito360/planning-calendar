@@ -2077,7 +2077,7 @@ function share() {
    Each device makes its own address and keys. Reminders are encrypted here for the device that will show
    them, so the sender (push/worker.js) only learns when to send. With family sync on, the devices know about
    each other through the private calendar file, so an event added on one is scheduled on all. */
-const PUSH_URL = '';
+const PUSH_URL = 'https://planning-calendar.raulzfontana.workers.dev'; // the family's own sender; empty asks for one
 const push = (() => {
   const E = new TextEncoder(), P = { name: 'ECDH', namedCurve: 'P-256' }, can = !PREVIEW && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const b64 = b => { let s = ''; for (const c of new Uint8Array(b)) s += String.fromCharCode(c); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -2201,7 +2201,7 @@ function reminders() {
         h('p', { class: 'hint' }, sync.cfg ? 'Turn this on once on each device. Events added on any of them remind all of them.' : 'This device only knows its own events. Use Share with family to match your phone and computer.'));
     }
     const url = push.url(), go = b => u => run(b, 'Turning on…', async () => { await push.start(u); draw(); toast('Reminders are on. A test is on its way.'); });
-    if (url) return put(box, h('p', {}, 'Get a notification before your events, even when the app is closed. Do this once on each device.'), msg, h('button', { class: 'btn', onclick: e => go(e.currentTarget)(url) }, icon('bell'), 'Turn on reminders here'));
+    if (url) return put(box, h('p', {}, 'Get a notification before your events, even when the app is closed. Do this once on each device.'), h('p', { class: 'hint' }, 'Event names are scrambled before they leave this device, so the service that sends them can’t read them.'), msg, h('button', { class: 'btn', onclick: e => go(e.currentTarget)(url) }, icon('bell'), 'Turn on reminders here'));
     const addr = h('input', { type: 'url', id: 'push-url', placeholder: 'something.workers.dev', 'aria-label': 'Address from Cloudflare', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
     put(box, h('p', {}, 'To reach you when the app is closed, something has to be awake to send the reminder. Cloudflare can do that for free. You only set it up once.'),
       h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
