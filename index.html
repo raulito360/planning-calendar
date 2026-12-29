@@ -241,6 +241,10 @@ label > input, label > select, label > textarea { font-weight: 400; }
 .pick.days button { padding: 0; justify-content: center; font-size: 15px; }
 .sw { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 600; font-size: 16px; cursor: pointer; }
 .sw span { flex: 1; }
+.brief { display: grid; grid-template-columns: minmax(0, 1fr) 138px; gap: 12px; align-items: center; }
+.brief .sw { flex-direction: row-reverse; }
+.brief > input { padding: 9px 10px !important; }
+.brief > input:disabled { opacity: .4; }
 .sw small { display: block; font-weight: 400; font-size: 14.5px; color: var(--dim); }
 .sw input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: var(--dim); opacity: .75; position: relative; margin: 0; flex: none; cursor: pointer; }
 .sw input::after { content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: transform .15s; }
@@ -559,7 +563,7 @@ function repText(it) {
 const KEYS = {
   people: ['id', 'name', 'color', 'o', 'u', 'd'],
   items: ['id', 'k', 'title', 'date', 't', 'dur', 'days', 'who', 'place', 'notes', 'rep', 'ex', 'sk', 'rem', 'done', 'u', 'd'],
-  devices: ['id', 'url', 'p', 'a', 'def', 'who', 'u', 'd'] // which phones and computers want reminders
+  devices: ['id', 'url', 'p', 'a', 'def', 'who', 'wam', 'wpm', 'u', 'd'] // which phones and computers want reminders; wam and wpm are the daily briefs, in minutes, -1 for off
 };
 const sorted = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]])) : o;
 const norm = (kind, r) => { const o = {}; for (const k of KEYS[kind]) if (r[k] != null && r[k] !== '' && !(k === 'sk' && !Object.keys(r[k]).length)) o[k] = sorted(r[k]); return o; };
@@ -614,7 +618,7 @@ function cleanDb(x) {
   });
   const devices = (Array.isArray(x && x.devices) ? x.devices : []).filter(d => okId(d) && /^[\da-f]{48}$/.test(d.id)).map(d => {
     const ok = !d.d && /^https:\/\/[\w.-]+$|^http:\/\/localhost:\d+$/.test(d.url) && [d.p, d.a].every(k => typeof k === 'string' && /^[\w-]{10,100}$/.test(k));
-    return { id: d.id, ...(ok ? { url: d.url, p: d.p, a: d.a, def: Number.isFinite(d.def) ? num(d.def, 0, 20160, 30) : null, who: Array.isArray(d.who) ? d.who.filter(w => typeof w === 'string') : [] } : {}), u: num(d.u, 0, 1e15, 0), d: ok ? 0 : 1 };
+    return { id: d.id, ...(ok ? { url: d.url, p: d.p, a: d.a, def: Number.isFinite(d.def) ? num(d.def, 0, 20160, 30) : null, who: Array.isArray(d.who) ? d.who.filter(w => typeof w === 'string') : [], wam: num(d.wam, -1, 1439, 420), wpm: num(d.wpm, -1, 1439, 1200) } : {}), u: num(d.u, 0, 1e15, 0), d: ok ? 0 : 1 };
   });
   return { people, items, devices };
 }
@@ -1919,16 +1923,26 @@ const push = (() => {
 
   /* What one device should be told, soonest first. All-day things count from 8am. */
   function plan(dev) {
-    const t = today(), now = Date.now(), out = [];
-    for (const o of occurrences(live(), t - 1, t + 75)) {
-      const it = o.it, w = whoOf(it), rem = it.rem ?? (dev.def == null ? null : it.t == null ? 0 : dev.def);
-      if (rem == null || (dev.who.length && w.length && !w.some(id => dev.who.includes(id))) || (it.k === 'task' && isDone(it, o.day))) continue;
+    const t = today(), now = Date.now(), out = [], all = occurrences(live(), t - 1, t + 75).filter(({ it, day }) => { const w = whoOf(it); return !(dev.who.length && w.length && !w.some(id => dev.who.includes(id))) && !(it.k === 'task' && isDone(it, day)); });
+    for (const o of all) {
+      const it = o.it, rem = it.rem ?? (dev.def == null ? null : it.t == null ? (dev.wam >= 0 ? null : 0) : dev.def); // the morning brief already covers all-day things
+      if (rem == null) continue;
       const p = parts(o.day), at = new Date(p.y, p.m, p.d, 0, it.t ?? 480).getTime() - rem * 6e4; if (at <= now || at > now + 60 * 864e5) continue;
       const day = Math.round((Date.UTC(p.y, p.m, p.d) - (x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()))(new Date(at))) / 864e5);
       const when = (day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : fmtDay(o.day)) + (it.t != null ? ', ' + fmtTime(it.t) : '');
       out.push({ id: it.id + '@' + Math.round(at / 6e4), at, title: it.title.slice(0, 120), body: [when, names(it), it.place.slice(0, 120)].filter(Boolean).join(' · ') });
     }
-    return out.sort((a, b) => a.at - b.at).slice(0, 80);
+    return [...briefs(dev, all), ...out.sort((a, b) => a.at - b.at).slice(0, 58)].sort((a, b) => a.at - b.at);
+  }
+  /* One note in the morning about today, one at night about tomorrow, for the next three weeks. */
+  function briefs(dev, all) {
+    const t = today(), out = [];
+    for (let i = 0; i < 21; i++) for (const [k, min, next, word] of [['am', dev.wam, 0, 'Today'], ['pm', dev.wpm, 1, 'Tomorrow']]) {
+      if (min < 0) continue; const p = parts(t + i), at = new Date(p.y, p.m, p.d, 0, min).getTime(), D = t + i + next; if (at <= Date.now()) continue;
+      const on = all.filter(o => o.day === D || (o.it.t == null && o.day < D && o.last >= D)), line = ({ it }) => [it.t != null ? fmtTime(it.t) : it.k === 'task' ? 'To do:' : 'All day:', it.title.length > 60 ? it.title.slice(0, 59) + '…' : it.title, whoOf(it).length && people().length > 1 ? '(' + names(it) + ')' : ''].filter(Boolean).join(' ');
+      out.push({ id: k + '@' + Math.round(at / 6e4), at, title: on.length ? word + ': ' + on.length + (on.length === 1 ? ' thing on' : ' things on') : 'Nothing on ' + word.toLowerCase(), body: on.length ? on.slice(0, 7).map(line).join('\n') + (on.length > 7 ? '\nand ' + (on.length - 7) + ' more' : '') : k === 'am' ? 'The day is yours.' : 'Sleep in if you can.' });
+    }
+    return out;
   }
   async function send(dev, mine) {
     const list = plan(dev), sig = JSON.stringify([list, dev.url, dev.p, mine && cfg.endpoint]), sent = store.get('pushsent', {}); if (sent[dev.id] === hash(sig)) return true;
@@ -1961,7 +1975,7 @@ const push = (() => {
     } catch (e) { err = 'Couldn’t update reminders. It will try again.'; timer = setTimeout(flush, 60000); }
     busy = false; document.dispatchEvent(new Event('pushstate')); if (again) soon();
   }
-  const keep = () => { store.set('push', cfg); const m = me() || { id: cfg.id, def: 30, who: [], d: 0 }; commit([['devices', { ...m, url: cfg.url, p: cfg.p, a: cfg.a }]]); };
+  const keep = () => { store.set('push', cfg); const m = me() || { id: cfg.id, def: 30, who: [], wam: 420, wpm: 1200, d: 0 }; commit([['devices', { ...m, url: cfg.url, p: cfg.p, a: cfg.a }]]); };
   const soon = () => { if (demo) return; clearTimeout(timer); timer = setTimeout(flush, 900); };
   document.addEventListener('syncstate', () => { if (sync.state === 'ok') soon(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && store.get('pushdirty', 0)) flush(); });
@@ -2002,7 +2016,12 @@ function reminders() {
     if (push.on()) {
       const m = push.me(), def = h('select', { id: 'push-def', onchange: () => push.set({ def: def.value === '' ? null : +def.value }) }, [[30, 'Every event, 30 minutes before'], [10, 'Every event, 10 minutes before'], [60, 'Every event, 1 hour before'], [120, 'Every event, 2 hours before'], [0, 'Every event, when it starts'], [1440, 'Every event, the day before'], ['', 'Only events with their own reminder']].map(([v, l]) => h('option', { value: v }, l))); def.value = m.def ?? '';
       const who = h('div', { class: 'pick' }), paint = () => { const w = push.me().who.filter(person); put(who, h('button', { class: 'fam', style: 'padding-left:15px', 'aria-pressed': String(!w.length), onclick: () => { push.set({ who: [] }); paint(); } }, 'Everyone'), people().map(p => h('button', { style: css(p), 'aria-pressed': String(w.includes(p.id)), onclick: () => { push.set({ who: w.includes(p.id) ? w.filter(x => x !== p.id) : [...w, p.id] }); paint(); } }, pip(p), p.name))); }; paint();
-      return put(box, h('p', { class: 'stat' }, icon('check'), 'Reminders are on for this device, even when the app is closed.'), h('label', {}, 'Remind me about', def), h('p', { class: 'hint' }, 'An event’s own reminder is used if you set one. All-day events and to-dos without a time come at 8am.'),
+      const brief = (key, usual, label, sub) => {
+        const time = h('input', { type: 'time', id: 'push-' + key, 'aria-label': label + ' time', value: hhmm(m[key] < 0 ? usual : m[key]), disabled: m[key] < 0, onchange: () => { if (time.value) push.set({ [key]: fromHhmm(time.value) }); } });
+        return h('div', { class: 'brief' }, swRow(label, sub, m[key] >= 0, v => { time.disabled = !v; push.set({ [key]: v ? fromHhmm(time.value || hhmm(usual)) : -1 }); hint(); }, 'push-on-' + key), time);
+      };
+      const allDay = h('p', { class: 'hint' }), hint = () => { allDay.textContent = 'An event’s own reminder is used if you set one. ' + (push.me().wam >= 0 ? 'All-day events and to-dos without a time are in the morning brief.' : 'All-day events and to-dos without a time come at 8am.'); }; hint();
+      return put(box, h('p', { class: 'stat' }, icon('check'), 'Reminders are on for this device, even when the app is closed.'), brief('wam', 420, 'Morning brief', 'What’s on today'), brief('wpm', 1200, 'Night brief', 'What’s on tomorrow'), h('label', {}, 'Remind me about', def), allDay,
         h('div', { class: 'lab' }, 'Whose events', who), msg,
         h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: e => run(e.currentTarget, 'Sending…', async () => { await push.test(); toast('Sent. It should pop up in a moment.'); }) }, 'Send a test'), h('button', { class: 'btn alt', onclick: e => run(e.currentTarget, 'Turning off…', async () => { await push.stop(); draw(); }) }, 'Turn off here')),
         h('p', { class: 'hint' }, sync.cfg ? 'Turn this on once on each device. Events added on any of them remind all of them.' : 'This device only knows its own events. Use Share with family to match your phone and computer.'));
