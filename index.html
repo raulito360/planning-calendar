@@ -100,7 +100,7 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 .cell.on > b { box-shadow: inset 0 0 0 2px var(--ink); }
 .cell.now > b { background: var(--red); color: #fff; font-weight: 700; }
 .cell.now.on > b { box-shadow: none; }
-.cell i { display: none; }
+.tagline { display: none; }
 .seg { height: 5px; margin: 0 4px 2px; border-radius: 3px; background: var(--c); pointer-events: none; overflow: hidden; }
 .seg.task { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
 .seg.done { opacity: .35; }
@@ -153,7 +153,7 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 .tg-top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
 .cols { display: grid; margin-left: 46px; }
 .lane-h { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; font-weight: 600; font-size: 14px; min-height: 44px; overflow: hidden; }
-.lane-h span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-h span:last-child { max-width: 100%; overflow-wrap: anywhere; text-align: center; line-height: 1.15; }
 .lane-h .pip { width: 28px; height: 28px; font-size: 15px; }
 .wk-h { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; font-size: 14px; color: var(--dim); }
 .wk-h b { font: 700 25px/1 var(--display); color: var(--ink); width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; }
@@ -169,7 +169,8 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 .vl { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .hr { position: absolute; left: -46px; width: 40px; text-align: right; font-size: 13px; line-height: 1; color: var(--dim); transform: translateY(-50%); }
 .ev { background: color-mix(in srgb, var(--c) 20%, var(--bg)); color: var(--ink); border-left: 4px solid var(--c); border-radius: 6px; overflow: hidden; font-size: 13px; line-height: 1.2; }
-@media (min-width: 900px) { .ev { font-size: 14px; } }
+@media (min-width: 1200px) { .ev { font-size: 14px; } }
+@media (min-width: 900px) and (max-width: 1100px) { header .title { font-size: 19px; white-space: normal; text-wrap: balance; } .bar h1 { min-width: 0; } .body .ev { padding-right: 1px; } }
 .body .ev { position: absolute; padding: 4px 4px 4px 5px; box-shadow: 0 0 0 1.5px var(--bg); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; text-align: start; display: flex; flex-direction: column; justify-content: flex-start; }
 .body .ev { overflow: clip; }
 .ev .in { position: sticky; top: calc(var(--top, 0px) + 4px); max-width: 100%; }
@@ -182,7 +183,6 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 .ev.done strong { text-decoration: line-through; }
 .ev.short { padding: 1px 6px; }
 .ev.short .tm, .ev.short .tm + span { display: none; }
-.ev.short strong { white-space: nowrap; }
 .ev.drag { z-index: 9; box-shadow: 0 6px 18px var(--shade); cursor: grabbing; }
 .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }
 .ghost { position: absolute; background: var(--fam); opacity: .22; border-radius: 7px; pointer-events: none; }
@@ -372,22 +372,22 @@ dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 
   .dow { padding: 8px 0 6px; font-size: 14px; text-align: start; }
   .dow span { padding-left: 10px; }
-  .month { height: calc(100% - 36px); display: grid; grid-auto-rows: minmax(112px, 1fr); }
-  .wk { grid-template-rows: 36px repeat(14, 24px); min-height: 0; padding: 0; overflow: hidden; }
+  .month { min-height: calc(100% - 36px); display: grid; grid-auto-rows: auto; align-content: stretch; }
+  .wk { grid-template-rows: minmax(36px, auto) repeat(14, auto) 1fr; min-height: 112px; padding: 0; } /* a week grows so every word fits */
   .cell { justify-content: flex-start; padding: 4px 6px; border-left: 1px solid var(--line); margin: 0; gap: 4px; align-items: flex-start; }
   .cell:hover { background: var(--soft); }
   .cell.out { opacity: 1; }
   .cell.out > b { opacity: .5; }
   .cell.on > b { box-shadow: none; }
   .cell.now.on > b { box-shadow: none; }
-  .cell i { display: block; font: 600 13px/1.1 var(--body); color: var(--redtext); padding-top: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cell i.sch { color: var(--dim); font-weight: 400; }
-  .seg { height: 21px; margin: 0 5px 3px; border-radius: 6px; pointer-events: auto; color: var(--ink); background: color-mix(in srgb, var(--c) 22%, var(--bg)); box-shadow: inset 4px 0 0 var(--c); font-size: 14px; line-height: 21px; padding: 0 7px 0 10px; display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .tagline { display: block; grid-row: 1; font: 600 13px/1.2 var(--body); color: var(--redtext); padding: 12px 6px 5px 42px; overflow-wrap: break-word; hyphens: auto; pointer-events: none; }
+  .tagline.sch { color: var(--dim); font-weight: 400; }
+  .seg { height: auto; min-height: 21px; align-self: start; min-width: 0; margin: 0 5px 3px; border-radius: 6px; pointer-events: auto; color: var(--ink); background: color-mix(in srgb, var(--c) 22%, var(--bg)); box-shadow: inset 4px 0 0 var(--c); font-size: 14px; line-height: 17px; padding: 2px 7px 2px 10px; display: block; text-align: start; overflow-wrap: break-word; hyphens: auto; }
   .seg.task { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--c); }
   .seg > * { display: inline; }
-  .seg strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-  .seg > span { flex: none; }
-  .seg .dots { display: inline-flex; gap: 3px; flex: none; }
+  .seg strong { font-weight: 600; }
+  .seg > span { margin-right: 5px; }
+  .seg .dots { display: inline-flex; gap: 3px; }
   .seg .dots .dot { width: 9px; height: 9px; }
   .seg.done strong { text-decoration: line-through; }
   .more { display: block; font-size: 14px; line-height: 21px; padding: 0 12px; color: var(--dim); font-weight: 600; z-index: 1; }
@@ -983,7 +983,7 @@ function fillScreen() {
   const probe = h('div', { style: 'position:fixed;top:0;bottom:0;width:0;visibility:hidden' }); document.body.append(probe); const got = probe.offsetHeight; probe.remove();
   st.setProperty('--full', full + 'px'); st.setProperty('--gap', Math.min(70, Math.max(0, full - got)) + 'px');
 }
-fillScreen(); addEventListener('resize', fillScreen); addEventListener('pageshow', fillScreen); [300, 1200].forEach(t => setTimeout(fillScreen, t));
+fillScreen(); addEventListener('resize', fillScreen); addEventListener('resize', () => fitNames()); addEventListener('pageshow', fillScreen); [300, 1200].forEach(t => setTimeout(fillScreen, t));
 
 /* ---------- Data on this device ---------- */
 let db = cleanDb(store.get('db', { people: [], items: [] }));
@@ -1164,7 +1164,8 @@ function monthView() {
         class: 'cell' + (q.m !== p.m ? ' out' : '') + (d === today() ? ' now' : '') + (d === sel ? ' on' : '') + (hol ? ' hol' : '') + (school(d) ? ' school' : ''), style: 'grid-column:' + (d - w + 1), 'data-day': d,
         'aria-label': fmtDay(d, { long: true }) + (hol ? ', ' + hol : '') + (n ? ', ' + n + (n === 1 ? ' thing on' : ' things on') : ''), 'aria-current': d === sel ? 'date' : null,
         onclick: e => { if (!wide()) { sel = d; render(); } else if (e.target.closest('b') || e.detail === 0) go('day', d); else edit({ day: d }); }
-      }, h('b', {}, q.d), hol ? h('i', { title: hol }, hol) : school(d) && (d === a || !school(d - 1)) && h('i', { class: 'sch' }, 'School holidays')));
+      }, h('b', {}, q.d)));
+      const tag = hol || (school(d) && (d === a || !school(d - 1)) && 'School holidays'); if (tag) row.append(h('i', { class: 'tagline' + (hol ? '' : ' sch'), 'aria-hidden': 'true', style: 'grid-column:' + (d - w + 1) }, tag));
     }
     const lanes = [], hiddenN = Array(7).fill(0);
     for (const o of all.filter(o => o.day <= w + 6 && o.last >= w).sort((x, y) => (y.last > y.day) - (x.last > x.day))) {
@@ -1292,10 +1293,22 @@ function timeGrid(cols, all) {
   dragging(body, cols, week);
   return h('div', { class: 'tg', style: minW }, top, body);
 }
+/* A short event is drawn a little taller when its name needs it. If something comes straight after, the
+   whole day is stretched instead, up to double. */
+function fitNames() {
+  const body = document.querySelector('.body'); if (!body || dragOn) return; body.style.removeProperty('--hour'); body.querySelectorAll('.ev').forEach(el => { el.style.minHeight = ''; });
+  const base = body.offsetHeight / 24, look = () => {
+    const end = body.getBoundingClientRect().bottom, evs = [...body.querySelectorAll('.ev')].map(el => ({ el, r: el.getBoundingClientRect(), need: el.firstChild.scrollHeight + (el.classList.contains('short') ? 3 : 8) }));
+    return evs.filter(x => x.need > x.r.height).map(x => ({ ...x, room: Math.max(x.r.height, Math.min(end, ...evs.filter(o => o.el !== x.el && o.r.top >= x.r.bottom - 2 && o.r.left < x.r.right - 2 && o.r.right > x.r.left + 2).map(o => o.r.top - 1)) - x.r.top) }));
+  };
+  let tight = look(); const grow = Math.max(1, ...tight.map(x => (x.need + 1) / x.room));
+  if (grow > 1) { body.style.setProperty('--hour', base * Math.min(2, grow) + 'px'); tight = look(); }
+  for (const { el, need, room } of tight) el.style.minHeight = Math.min(need, room) + 'px';
+}
 function scrollGrid(all) {
   const body = document.querySelector('.body'); if (!body) return;
   const first = all.filter(o => o.it.t != null).map(o => o.it.t), at = sel === today() ? Math.min(nowMin() - 60, 1080) : Math.min(480, ...first) - 30;
-  $('main').scrollTop = Math.max(0, at / 60 * 52 - 12);
+  $('main').scrollTop = Math.max(0, at / 1440 * body.offsetHeight - 12);
 }
 
 /* Drag to move, drag the bottom edge to resize, drag empty space to create.
@@ -1311,7 +1324,7 @@ function dragging(body, cols, week) {
     const r = body.getBoundingClientRect(), el = e.target.closest('.ev'), touch = e.pointerType === 'touch';
     const min = y => (y - body.getBoundingClientRect().top) / r.height * 1440, col = x => Math.max(0, Math.min(n - 1, Math.floor((x - body.getBoundingClientRect().left) / r.width * n)));
     let mode = null, timer = null, now = null, ghost = null; const x0 = e.clientX, y0 = e.clientY, m0 = min(y0), b = el && el._b, grip = e.target.classList.contains('grip'); moved = false;
-    const begin = m => { mode = m; dragOn = moved = true; if (el) { el.classList.add('drag'); if (touch && navigator.vibrate) navigator.vibrate(12); } else { ghost = h('i', { class: 'ghost' }); body.append(ghost); } };
+    const begin = m => { mode = m; dragOn = moved = true; if (el) { el.style.minHeight = ''; el.classList.add('drag'); if (touch && navigator.vibrate) navigator.vibrate(12); } else { ghost = h('i', { class: 'ghost' }); body.append(ghost); } };
     const move = ev => {
       if (!mode) {
         const far = Math.hypot(ev.clientX - x0, ev.clientY - y0);
@@ -1422,6 +1435,7 @@ function render() {
   head(); put($('sub')); put(m, v === 'month' ? monthView() : v === 'week' ? weekView() : v === 'day' ? dayView() : todoView());
   miniAt = null; side();
   const tg = m.querySelector('.tg'); if (tg) tg.style.setProperty('--top', tg.firstChild.offsetHeight + 'px');
+  fitNames();
   if (fresh) { m.scrollTop = 0; fresh = false; if (v === 'day' || (v === 'week' && wide())) scrollGrid(occs(sel, sel + (v === 'week' ? 6 : 0))); else if (v === 'week') { const e = m.querySelector('.now'); if (e && today() > weekStart(today(), prefs.first)) m.scrollTop = e.offsetTop; } }
   else m.scrollTop = at;
   if (typed && $(typed[0]) && !$(typed[0]).value) { /* keep the keyboard up while adding several */ $(typed[0]).focus(); }
@@ -2113,8 +2127,9 @@ const push = (() => {
     const t = today(), out = [];
     for (let i = 0; i < 21; i++) for (const [k, min, next, word] of [['am', dev.wam, 0, 'Today'], ['pm', dev.wpm, 1, 'Tomorrow']]) {
       if (min < 0) continue; const p = parts(t + i), at = new Date(p.y, p.m, p.d, 0, min).getTime(), D = t + i + next; if (at <= Date.now()) continue;
-      const on = all.filter(o => o.day === D || (o.it.t == null && o.day < D && o.last >= D)), line = ({ it }) => [it.t != null ? fmtTime(it.t) : it.k === 'task' ? 'To do:' : 'All day:', it.title.length > 60 ? it.title.slice(0, 59) + '…' : it.title, whoOf(it).length && people().length > 1 ? '(' + names(it) + ')' : ''].filter(Boolean).join(' ');
-      out.push({ id: k + '@' + Math.round(at / 6e4), at, title: on.length ? word + ': ' + on.length + (on.length === 1 ? ' thing on' : ' things on') : 'Nothing on ' + word.toLowerCase(), body: on.length ? on.slice(0, 7).map(line).join('\n') + (on.length > 7 ? '\nand ' + (on.length - 7) + ' more' : '') : k === 'am' ? 'The day is yours.' : 'Sleep in if you can.' });
+      const on = all.filter(o => o.day === D || (o.it.t == null && o.day < D && o.last >= D)), line = ({ it }) => [it.t != null ? fmtTime(it.t) : it.k === 'task' ? 'To do:' : 'All day:', it.title, whoOf(it).length && people().length > 1 ? '(' + names(it) + ')' : ''].filter(Boolean).join(' ');
+      const fits = []; let size = 0; for (const o of on.slice(0, 7)) { const l = line(o); size += new TextEncoder().encode(l).length; if (fits.length && size > 1800) break; fits.push(l); } // whole names, and small enough to send
+      out.push({ id: k + '@' + Math.round(at / 6e4), at, title: on.length ? word + ': ' + on.length + (on.length === 1 ? ' thing on' : ' things on') : 'Nothing on ' + word.toLowerCase(), body: on.length ? fits.join('\n') + (on.length > fits.length ? '\nand ' + (on.length - fits.length) + ' more' : '') : k === 'am' ? 'The day is yours.' : 'Sleep in if you can.' });
     }
     return out;
   }
