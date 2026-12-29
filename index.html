@@ -51,7 +51,7 @@ header :focus-visible, .welcome :focus-visible { outline-color: #fff; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-#app { height: 100%; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); display: grid; grid-template: "head" auto "note" auto "sub" auto "main" 1fr "ask" auto "tabs" auto / 1fr; }
+#app { height: var(--full, 100%); padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); display: grid; grid-template: "head" auto "note" auto "sub" auto "main" 1fr "ask" auto "tabs" auto / 1fr; }
 header { grid-area: head; background: var(--red); color: var(--on-red); padding: calc(var(--sat) + 8px) 16px 10px; }
 .bar { display: flex; align-items: center; gap: 2px; min-height: 44px; }
 .bar h1 { flex: 1; }
@@ -214,7 +214,7 @@ input::placeholder, textarea::placeholder { color: var(--dim); opacity: 1; }
 .btn:disabled { opacity: .5; }
 .btns { display: flex; flex-wrap: wrap; gap: 10px; }
 .btns .btn { flex: 1 1 auto; }
-dialog { border: 0; padding: 0; color: var(--ink); background: var(--bg); width: 100%; max-width: 100%; max-height: calc(100dvh - var(--sat) - 20px); margin: auto 0 0; border-radius: 20px 20px 0 0; overflow: hidden; }
+dialog { border: 0; padding: 0; color: var(--ink); background: var(--bg); width: 100%; max-width: 100%; max-height: calc(var(--full, 100dvh) - var(--sat) - 20px); margin: auto 0 calc(0px - var(--gap, 0px)); border-radius: 20px 20px 0 0; overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; animation: up .2s ease-out; }
 @keyframes up { from { transform: translateY(30px); opacity: .4; } }
 dialog::backdrop { background: var(--shade); }
@@ -281,7 +281,7 @@ label > input, label > select, label > textarea { font-weight: 400; }
 .stat svg { color: #2f7d32; }
 .stat.bad svg { color: var(--redtext); }
 
-#toast { position: fixed; left: 16px; right: 16px; bottom: calc(144px + var(--sab)); margin: 0 auto; max-width: 440px; width: auto; background: var(--fam); color: var(--on-fam); border: 0; border-radius: 14px; padding: 6px 8px 6px 18px; min-height: 50px; align-items: center; gap: 10px; z-index: 99; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); inset-block-start: auto; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: calc(144px + var(--sab) - var(--gap, 0px)); margin: 0 auto; max-width: 440px; width: auto; background: var(--fam); color: var(--on-fam); border: 0; border-radius: 14px; padding: 6px 8px 6px 18px; min-height: 50px; align-items: center; gap: 10px; z-index: 99; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); inset-block-start: auto; }
 #toast:popover-open, #toast.show { display: flex; }
 #toast span { flex: 1; }
 #toast button { min-height: 40px; padding: 0 14px; font-weight: 700; text-decoration: underline; }
@@ -310,7 +310,7 @@ dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 .prop .btn { margin-top: 8px; }
 
 /* welcome */
-.welcome { position: fixed; inset: 0; overflow-y: auto; background: var(--red); color: #fff; z-index: 20; padding: calc(var(--sat) + 24px) 20px calc(24px + var(--sab)); display: grid; justify-items: center; align-content: safe center; gap: 22px; }
+.welcome { position: fixed; inset: 0 0 calc(0px - var(--gap, 0px)); overflow-y: auto; background: var(--red); color: #fff; z-index: 20; padding: calc(var(--sat) + 24px) 20px calc(24px + var(--sab)); display: grid; justify-items: center; align-content: safe center; gap: 22px; }
 .pad { width: 178px; background: #fff; color: #231f1e; border-radius: 14px; text-align: center; position: relative; box-shadow: 0 5px 0 #e9dfdc, 0 10px 0 #d8cbc7, 0 22px 30px rgba(60, 0, 0, .35); font-family: var(--display); }
 .pad div { background: #231f1e; color: #fff; border-radius: 14px 14px 0 0; font-weight: 700; font-size: 19px; padding: 15px 0 8px; }
 .pad b { display: block; font-size: 104px; line-height: .95; font-weight: 800; letter-spacing: -.04em; padding-top: 6px; }
@@ -966,6 +966,16 @@ const wideQ = matchMedia('(min-width: 900px)'), wide = () => wideQ.matches;
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const inPerth = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Australia/Perth'; } catch (e) { return false; } })();
+
+/* From the home screen, an iPhone can give the page a height that leaves out the status bar, so the app stops
+   short of the bottom. Use the real screen height then; --gap is how far fixed things need to move down. */
+function fillScreen() {
+  const st = document.documentElement.style, up = innerHeight > innerWidth, full = Math[up ? 'max' : 'min'](screen.width, screen.height), across = Math[up ? 'min' : 'max'](screen.width, screen.height), miss = full - innerHeight;
+  if (!isApple || !installed() || across !== innerWidth || miss < 1 || miss > 70) { st.removeProperty('--full'); st.removeProperty('--gap'); return; }
+  const probe = h('div', { style: 'position:fixed;top:0;bottom:0;width:0;visibility:hidden' }); document.body.append(probe); const got = probe.offsetHeight; probe.remove();
+  st.setProperty('--full', full + 'px'); st.setProperty('--gap', Math.max(0, full - got) + 'px');
+}
+fillScreen(); addEventListener('resize', fillScreen); addEventListener('pageshow', fillScreen); [300, 1200].forEach(t => setTimeout(fillScreen, t));
 
 /* ---------- Data on this device ---------- */
 let db = cleanDb(store.get('db', { people: [], items: [] }));
