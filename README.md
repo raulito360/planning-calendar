@@ -1,6 +1,6 @@
 # Planning Calendar
 
-A shared family calendar with month, week, day and to-do views. Everyone gets a colour, events can be typed in plain English ("Swimming Tue 4pm Mia"), and it works offline.
+A shared group calendar with month, week, day and to-do views. Everyone gets a colour, events can be typed in plain English ("Swimming Tue 4pm Mia"), and it works offline.
 
 Open it: https://raulito360.github.io/planning-calendar/
 
@@ -15,17 +15,17 @@ Open it once from the new icon while you have a connection. After that it works 
 
 Use the bar at the bottom, or its microphone. You check every suggestion before it is saved.
 
-Without a Claude key, it reads one plain sentence per line and nothing is sent to Claude. With one (Menu, then "Connect Claude"), it can take a messy list, move or cancel things, find a time and answer questions. The key comes from the Claude Console, is billed there, and stays on that device. Your words, family names, and events with their places are sent to Claude; notes on events are not. Speech may be turned into text by the browser's maker, such as Apple or Google.
+Without a Claude key, it reads one plain sentence per line and nothing is sent to Claude. With one (Menu, then "Connect Claude"), it can take a messy list, move or cancel things, find a time and answer questions. The key comes from the Claude Console, is billed there, and stays on that device. Your words, group names, and events with their places are sent to Claude; notes on events are not. Speech may be turned into text by the browser's maker, such as Apple or Google.
 
 ## Reminders
 
-Menu, then "Reminders", sends real notifications to an iPhone (iOS 16.4 or later, from the home-screen icon), Android or a computer, even when the app is closed. It uses the free sender in `push/`, whose address is `PUSH_URL` in `index.html`; a copy of this app should set up its own. Turn reminders on once on each device. With family sharing on, an event added on one device reminds the others too. Each device can also get a morning brief of today and a night brief of tomorrow, at times you choose. Briefs are scheduled three weeks ahead and refreshed whenever the app is opened or a synced device changes something.
+Menu, then "Reminders", sends real notifications to an iPhone (iOS 16.4 or later, from the home-screen icon), Android or a computer, even when the app is closed. It uses the free sender in `push/`, whose address is `PUSH_URL` in `index.html`; a copy of this app should set up its own. Turn reminders on once on each device. With group sharing on, an event added on one device reminds the others too. Each device can also get a morning brief of today and a night brief of tomorrow, at times you choose. Briefs are scheduled three weeks ahead and refreshed whenever the app is opened or a synced device changes something.
 
 ## Where the events are kept
 
-Not in this repository. Events stay on each device. If you turn on sharing (Menu, then "Share with family"), they are also kept in a separate **private** repository, `family-calendar-data`, which the app walks you through making.
+Not in this repository. Events stay on each device. If you turn on sharing (Menu, then "Share with group"), they are also kept in a separate **private** repository, `group-calendar-data`, which the app walks you through making.
 
-Never put a Claude key, the family key, an invite link, or a calendar backup in this repository. An invite contains the key, so anyone who has one can read and change the calendar.
+Never put a Claude key, the group key, an invite link, or a calendar backup in this repository. An invite contains the key, so anyone who has one can read and change the calendar.
 
 An event marked **Private** never joins the shared calendar. It stays on the device it was made on, so it's lost if the app is deleted there without a backup.
 

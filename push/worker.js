@@ -1,6 +1,6 @@
 /* Sends Planning Calendar's reminders at the right moment.
    It holds, for each device: where to send, when to send, and text it can't read. Each reminder is
-   encrypted on the family's own device for the device that will show it, and only passes through here. */
+   encrypted on the group's own device for the device that will show it, and only passes through here. */
 import { DurableObject } from 'cloudflare:workers';
 
 const SITE = 'https://raulito360.github.io/planning-calendar/';

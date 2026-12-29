@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Planning Calendar",
   "short_name": "Planning",
-  "description": "A shared family planning calendar that works offline.",
+  "description": "A shared group planning calendar that works offline.",
   "lang": "en-AU",
   "start_url": "./",
   "scope": "./",

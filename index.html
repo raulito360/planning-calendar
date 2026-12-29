@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Planning Calendar</title>
-<meta name="claude:search" content="Planning Calendar: a shared family calendar and planner app with month, week, day and to-do views. Each person has a colour, and the day view gives everyone their own lane so you can see who is busy. Type or say what is on and it works out the days and times, set repeats, tick off to-dos, and find a time when everyone is free. Red tear-off wall calendar look. Also known as a family organiser or household scheduler.">
+<meta name="claude:search" content="Planning Calendar: a shared group calendar and planner app with month, week, day and to-do views. Each person has a colour, and the day view gives everyone their own lane so you can see who is busy. Type or say what is on and it works out the days and times, set repeats, tick off to-dos, and find a time when everyone is free. Red tear-off wall calendar look. Also known as a family organiser or household scheduler.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A shared family planning calendar that works offline.">
+<meta name="description" content="A shared group planning calendar that works offline.">
 <meta name="theme-color" content="#cd2e23" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#8f2219" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Planning">
@@ -65,6 +65,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; text-align: start; }
 svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
 :focus-visible { outline: 3px solid #2f7de1; outline-offset: 2px; }
+dialog:focus-visible { outline: 0; }
 header :focus-visible, .welcome :focus-visible { outline-color: #fff; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -474,7 +475,7 @@ const paintTheme = (() => {
   <header id="head"></header>
   <div id="note"></div>
   <div id="sub"></div>
-  <aside id="side" aria-label="Month, family and to-dos"></aside>
+  <aside id="side" aria-label="Month, group and to-dos"></aside>
   <main id="main" tabindex="-1"></main>
   <div id="ask" class="askbar"><button id="ask-type">Type or say what’s on</button><button id="ask-talk" class="round" aria-label="Talk"></button></div>
   <nav id="tabs" class="tabs" aria-label="Views"></nav>
@@ -728,7 +729,7 @@ function unwrap(text) {
   if (!/[a-z]/.test(s) && s.split(' ').length > 3) s = s.toLowerCase();
   const drop = (re, k) => { const m = s.match(re); if (!m || m[0].length >= s.length) return false; s = s.slice(m[0].length); cut = true; if (k) kind = typeof k === 'function' ? k(m) : k; return true; };
   s = s.replace(/[\s,]+(?:please|pls|thanks|thank you|cheers)[\s.!]*$/i, '');
-  const cal = s.replace(/\s+(?:in|on|to|into|onto)\s+(?:the|my|our)\s+(?:family\s+)?(?:calendar|diary|planner)\b/i, ''); if (cal !== s) { s = cal; drop(/^(?:please\s+)?(?:put|add|stick|pop|enter|write)\s+/i); }
+  const cal = s.replace(/\s+(?:in|on|to|into|onto)\s+(?:the|my|our)\s+(?:(?:family|group)\s+)?(?:calendar|diary|planner)\b/i, ''); if (cal !== s) { s = cal; drop(/^(?:please\s+)?(?:put|add|stick|pop|enter|write)\s+/i); }
   for (let n = 0; n < 8; n++) if (!(
     drop(/^(?:(?:hey|hi|hello|ok|okay)(?:\s+claude)?|please|pls|um+|uh+)[\s,]+/i) ||
     drop(/^(?:so|also),\s*/i) ||
@@ -854,7 +855,7 @@ function parseEntry(text, people, base) {
     const grp = N + '(?:\\s*(?:,|and|&|\\+)\\s*' + N + ')*';
     const all = x => { for (const m of x.matchAll(new RegExp('(?:^|[^\\w])' + N + '(?![\\w])', 'gi'))) who.add(find(m[1]).id); };
     s = ' ' + s.trim().replace(/\s+/g, ' ') + ' ';
-    const everyone = eat(/(?:\b(?:with|for)\s+)?\b(?:everyone|everybody|the whole family|whole family)\s*$/i, () => { });
+    const everyone = eat(/(?:\b(?:with|for)\s+)?\b(?:everyone|everybody|the whole family|whole family|the whole group|whole group)\s*$/i, () => { });
     if (!everyone) {
       eat(new RegExp('(?:\\s(?:with|for|and)\\s+|\\s?[#&+,-]\\s*|\\s)' + grp + "(?![\\w'’])\\s*(?=\\bat\\b|@|$)", 'i'), m => { if (!s.replace(m, '').trim()) return false; all(m); }) ||
         eat(new RegExp('^\\s*' + grp + "(?![\\w'’])\\s*[:-]?\\s+(?!(?:to|is|has|and|will|at|on)\\b)(?=\\S)", 'i'), m => { all(m); });
@@ -1128,7 +1129,7 @@ function sheet(title, body, o = {}) {
     h('div', { class: 'sb' }, body), o.foot && h('div', { class: 'sf' }, o.foot));
   d.addEventListener('click', e => { if (e.target === d && !o.keep) d.close(); });
   d.addEventListener('close', () => { const t = $('toast'); if (d.contains(t)) { const on = t.matches(':popover-open'); document.body.append(t); if (on) t.showPopover(); } d.remove(); if (o.onclose) o.onclose(); });
-  document.body.append(d); d.showModal(); return d;
+  document.body.append(d); d.tabIndex = -1; d.showModal(); if (d.querySelector('.sh').contains(document.activeElement)) d.focus(); return d;
 }
 const ask = (title, text, choices) => new Promise(res => {
   let v = null; const d = sheet(title, [text && h('p', {}, text), h('div', { class: 'btns', style: 'flex-direction:column' }, choices.map(([k, l, main]) => h('button', { class: 'btn' + (main ? '' : ' alt'), onclick: () => { v = k; d.close(); } }, l)))], { onclose: () => res(v) });
@@ -1198,7 +1199,7 @@ function head() {
   $('tabs').replaceChildren(...[VIEWS[0], VIEWS[1], null, VIEWS[2], VIEWS[3]].map(x => x
     ? h('button', { 'aria-current': v === x[0] ? 'page' : null, onclick: () => go(x[0]) }, icon(x[0]), x[1])
     : h('button', { class: 'add', 'aria-label': shopping() ? 'Add shopping' : 'Add an event or to-do', onclick: () => shopping() ? $('buy-new').focus() : edit() }, icon('plus'))));
-  $('note').replaceChildren(...(demo ? [h('div', { class: 'note' }, h('span', {}, 'Example family. Nothing here is kept.'), h('button', { onclick: endDemo }, PREVIEW ? 'Try our names' : 'Start ours'))] : PREVIEW ? [h('div', { class: 'note' }, h('span', {}, 'Preview. Kept on this device only, not shared.'))] : []));
+  $('note').replaceChildren(...(demo ? [h('div', { class: 'note' }, h('span', {}, 'Example group. Nothing here is kept.'), h('button', { onclick: endDemo }, PREVIEW ? 'Try our names' : 'Start ours'))] : PREVIEW ? [h('div', { class: 'note' }, h('span', {}, 'Preview. Kept on this device only, not shared.'))] : []));
 }
 function toggleType(t) { prefs.hideTypes = typeShown(t) ? [...(prefs.hideTypes || []), t.id] : prefs.hideTypes.filter(x => x !== t.id); savePrefs(); render(); }
 function togglePerson(p) { prefs.hidden = shown(p) ? [...prefs.hidden, p.id] : prefs.hidden.filter(x => x !== p.id); savePrefs(); render(); }
@@ -1533,7 +1534,7 @@ function side() {
   put($('side'),
     h('h3', { style: 'padding-top:4px' }, MO[p.m] + ' ' + p.y, h('span', { style: 'display:flex' }, h('button', { class: 'ico', style: 'width:36px;height:36px', 'aria-label': 'Month before', onclick: () => mv(-1) }, icon('prev')), h('button', { class: 'ico', style: 'width:36px;height:36px', 'aria-label': 'Month after', onclick: () => mv(1) }, icon('next')))),
     h('div', { class: 'mini' }, Array.from({ length: 7 }, (_, i) => h('span', {}, WD[weekday(a + i)][0])), Array.from({ length: 42 }, (_, i) => a + i).map(d => h('button', { class: (parts(d).m !== p.m ? 'out ' : '') + (d === t ? 'now ' : '') + (inSel(d) ? 'in ' : '') + (dayOccs(all, d).length ? 'busy' : ''), 'aria-label': fmtDay(d, { long: true }), onclick: () => go(prefs.view === 'month' || prefs.view === 'todo' ? 'day' : null, d) }, parts(d).d))),
-    h('h3', {}, 'Family', h('button', { class: 'txt', style: 'font:600 15px var(--body)', onclick: family }, 'Edit')),
+    h('h3', {}, 'Group', h('button', { class: 'txt', style: 'font:600 15px var(--body)', onclick: family }, 'Edit')),
     h('div', { class: 'ppl' }, people().map(q => h('button', { 'aria-pressed': String(shown(q)), onclick: () => togglePerson(q) }, pip(q), q.name))),
     h('h3', {}, 'Types', h('button', { class: 'txt', style: 'font:600 15px var(--body)', 'aria-label': types().length ? 'Edit types' : 'Add a type', onclick: () => types().length ? kinds() : typeSheet() }, types().length ? 'Edit' : 'Add')),
     types().length > 0 && h('div', { class: 'ppl' }, types().map(t => h('button', { 'aria-pressed': String(typeShown(t)), onclick: () => toggleType(t) }, sq(t), t.name))),
@@ -1590,7 +1591,7 @@ function detail(o) {
     task && h('button', { class: 'btn alt', onclick: act(() => toggleDone(it, o.day)) }, icon('check'), isDone(it, o.day) ? 'Not done yet' : 'Mark as done'),
     h('div', { class: 'menu' },
       menuRow('copy', 'Make a copy', null, act(() => edit({ copy: it, day: o.day || null }))),
-      !PREVIEW && it.date && menuRow('phone', 'Add to phone calendar', 'So your phone’s own alarm goes off', act(() => giveFile(slug(it.title) + '.ics', toIcs([{ ...it, rem: it.rem ?? 30 }], db.people), 'text/calendar'))),
+      !PREVIEW && it.date && menuRow('phone', 'Add to phone calendar', null, act(() => giveFile(slug(it.title) + '.ics', toIcs([{ ...it, rem: it.rem ?? 30 }], db.people), 'text/calendar'))),
       menuRow('trash', 'Delete', null, act(() => removeOcc({ ...o, it }))))
   ], { foot: h('button', { class: 'btn', onclick: act(() => edit({ o: { ...o, it } })) }, icon('edit'), 'Edit') });
 }
@@ -1620,7 +1621,7 @@ function edit(o = {}) {
   const allDay = swRow('All day', null, false, v => { d.allDay = v; if (!v && d.k === 'task' && d.dur > 240) d.dur = 30; touch('time'); }, 'ed-allday');
   const date = inp('date', { type: 'date', onchange: () => { if (date.value) { d.day = toDay(date.value); touch('date'); } } }), last = inp('last', { type: 'date', onchange: () => { if (last.value) { d.days = Math.max(1, toDay(last.value) - d.day + 1); touch('date'); } } });
   const t1 = inp('from', { type: 'time', step: 300, onchange: () => { if (t1.value) { d.t = fromHhmm(t1.value); touch('time'); } } }), t2 = inp('to', { type: 'time', step: 300, onchange: () => { if (t2.value) { const e = fromHhmm(t2.value); d.dur = e > d.t ? e - d.t : e - d.t + 1440; touch('time'); } } });
-  const privSw = swRow('Private', 'Kept on this device only. Nobody you share with sees it.', d.pv, v => { d.pv = v; touch('pv'); }, 'ed-private'), privHint = h('p', { class: 'hint' }, 'It will be taken off everyone else’s calendar, but they may already have seen it.');
+  const privSw = swRow('Private', 'Only on this device', d.pv, v => { d.pv = v; touch('pv'); }, 'ed-private'), privHint = h('p', { class: 'hint' }, 'It will be taken off everyone else’s calendar, but they may already have seen it.');
   const dateL = h('label', {}, h('span', {}), date), lastL = h('label', {}, 'Until', last), t1L = h('label', {}, 'Starts', t1), t2L = h('label', {}, 'Ends', t2), whenRow = h('div', { class: 'three' }, dateL, lastL, t1L, t2L), over = h('p', { class: 'hint' });
   const who = h('div', { class: 'pick', role: 'group', 'aria-label': 'Who for' }), kind = h('div', { class: 'pick', role: 'group', 'aria-label': 'Type' });
   const freq = inp('repeat', { tag: 'select', onchange: () => { const f = freq.value; d.rep = f ? { f, n: 1, ...(f === 'w' ? { by: [weekday(d.day)] } : {}) } : null; touch('rep'); } });
@@ -1629,9 +1630,9 @@ function edit(o = {}) {
   const until = inp('until', { type: 'date', onchange: () => { if (until.value) d.rep.until = until.value; else delete d.rep.until; touch('rep'); } }), untilSw = swRow('Stops on a date', null, false, v => { if (v) d.rep.until = toIso(d.day + 84); else delete d.rep.until; touch('rep'); }, 'ed-stops');
   const nL = h('label', {}, 'How often', nSel), posL = h('label', {}, 'On', posSel), repMore = h('div', { style: 'display:grid;gap:12px' }, h('div', { class: 'two' }, nL, posL), byRow, untilSw, until), repLine = h('p', { class: 'hint' });
   const place = inp('place', { type: 'text', value: d.place, autocomplete: 'off', maxLength: 300, oninput: () => { d.place = place.value; touched.add('place'); keep(); } }), notes = inp('notes', { tag: 'textarea', value: d.notes, maxLength: 5000, oninput: () => { d.notes = notes.value; keep(); } });
-  const rem = inp('remind', { tag: 'select', onchange: async () => { d.rem = rem.value === '' ? null : +rem.value; keep(); remHint.hidden = d.rem == null; if (d.rem != null && !PREVIEW && 'Notification' in window && Notification.permission === 'default') try { await Notification.requestPermission(); } catch (e) { } } }, REMS.map(([v, l]) => h('option', { value: v ?? '' }, l)));
+  const rem = inp('remind', { tag: 'select', onchange: async () => { d.rem = rem.value === '' ? null : +rem.value; keep(); remHint.hidden = d.rem == null || push.on(); if (d.rem != null && !PREVIEW && 'Notification' in window && Notification.permission === 'default') try { await Notification.requestPermission(); } catch (e) { } } }, REMS.map(([v, l]) => h('option', { value: v ?? '' }, l)));
   const usual = push.on() ? push.me().def : null; REMS.forEach(([v, l]) => rem.append(h('option', { value: v ?? '' }, v == null && usual != null ? 'The usual one' : l))); if (d.rem != null && !REMS.some(r => r[0] === d.rem)) rem.append(h('option', { value: d.rem }, remText(d.rem)));
-  const remHint = h('p', { class: 'hint' }, push.on() ? 'You’ll get a notification even when the app is closed.' : PREVIEW ? 'Reminders only show while the calendar is open.' : 'Reminders only show while the calendar is open. To get them any time, turn on Reminders in the menu.');
+  const remHint = h('p', { class: 'hint' }, push.on() ? '' : PREVIEW ? 'Reminders only show while the calendar is open.' : 'Reminders only show while the calendar is open. To get them any time, turn on Reminders in the menu.');
   const clash = h('p', { class: 'warn', role: 'status' }), dayBits = h('div', { style: 'display:grid;gap:14px' }, allDay, whenRow, over), repBits = h('div', { style: 'display:grid;gap:12px' }, h('label', {}, 'Repeats', freq), repMore, repLine);
 
   function understand() {
@@ -1669,7 +1670,7 @@ function edit(o = {}) {
     const r = read && read.found && !exact ? read : null; readBox.hidden = !r;
     if (r) readBox.replaceChildren(h('span', {}, h('b', {}, r.title || '…'), ', ' + [on ? fmtDay(d.day) + (d.allDay && d.days > 1 ? ' to ' + fmtDay(d.day + d.days - 1) : '') : '', on && !d.allDay && fmtRange(d.t, d.dur), d.rep && repText({ rep: d.rep, date: toIso(d.day) }).toLowerCase().replace(/\b(mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/g, m => m[0].toUpperCase() + m.slice(1)), d.place && 'at ' + d.place, names(d)].filter(Boolean).join(', ')), h('button', { onclick: () => { exact = true; ['date', 'time', 'who', 'rep', 'place'].forEach(k => touched.has(k) || (k === 'date' ? (d.day = def.day, d.days = 1) : k === 'time' ? (d.allDay = def.allDay, d.t = def.t, d.dur = def.dur) : k === 'who' ? d.who = def.who : k === 'rep' ? d.rep = null : (d.place = '', place.value = ''))); understand(); } }, 'Use my words'));
     const hit = !task && on && !d.allDay ? clashes(live(), d, d.day, orig && orig.id) : []; clash.hidden = !hit.length; if (hit.length) clash.textContent = clashText(hit) + '.';
-    rem.value = d.rem ?? ''; remHint.hidden = d.rem == null; rem.parentNode && (rem.parentNode.hidden = !on);
+    rem.value = d.rem ?? ''; remHint.hidden = d.rem == null || push.on(); rem.parentNode && (rem.parentNode.hidden = !on);
     keep();
   }
   async function done() {
@@ -1682,7 +1683,7 @@ function edit(o = {}) {
     if (isNew) { saved = true; dlg.close(); if (on && prefs.view !== 'todo') sel = toDay(rec.date); commit([['items', blank({ ...rec, ...(d.pv ? { pv: 1 } : {}) })]], rec.date ? 'Added to ' + fmtDay(toDay(rec.date)) : 'Added to your to-dos'); return; }
     if (!!orig.pv !== d.pv) { // it moves between the shared calendar and this device, so it becomes a new item and the old one is wiped
       const was = db.items.find(i => i.id === orig.id) || orig, full = !was.date || !rec.date ? { ...was, ...rec } : editRecs(was, occDay || toDay(was.date), rec, 'all')[0][1], kin = /^bdayx?-/.exec(was.id); delete full.pv;
-      saved = true; dlg.close(); return commit([['items', { ...was, title: 'Deleted', place: '', notes: '', who: [], d: 1 }], ['items', { ...full, id: (kin ? kin[0] : '') + uid(), ...(d.pv ? { pv: 1 } : {}) }]], d.pv ? 'Now private' : sync.cfg ? 'Now shared with the family' : 'No longer private');
+      saved = true; dlg.close(); return commit([['items', { ...was, title: 'Deleted', place: '', notes: '', who: [], d: 1 }], ['items', { ...full, id: (kin ? kin[0] : '') + uid(), ...(d.pv ? { pv: 1 } : {}) }]], d.pv ? 'Now private' : sync.cfg ? 'Now shared with the group' : 'No longer private');
     }
     let sc = 'all';
     if (orig.rep) {
@@ -1706,7 +1707,7 @@ function edit(o = {}) {
    With a Claude key the words go to Claude, straight from this device. Without one, the
    app's own reader handles one plain sentence at a time. */
 const AI_MODEL = 'claude-opus-5-6';
-const AI_RULES = `You are the planner inside a family calendar app. Turn what the person types or says, however messy, into calendar changes for them to approve.
+const AI_RULES = `You are the planner inside a shared group calendar app. Turn what the person types or says, however messy, into calendar changes for them to approve.
 
 Reply with "reply" and "changes".
 - "reply": one to three short plain sentences, friendly and direct, no markdown. It may be read aloud. Don't list every detail; the app shows the changes. Never say something is saved: the person approves first. Answer questions about the calendar here, with no changes.
@@ -2065,7 +2066,7 @@ function planner(talk) {
     const card = h('div', { class: 'prop' }, plan.rows.map((r, i) => {
       const s = r.show, verb = { add: '', update: 'Change to: ', delete: 'Delete: ', done: 'Mark done: ' }[r.c.action], bits = s.buy ? ['Shopping list', s.buy] : [s.date ? relDay(toDay(s.date)) + (s.t == null ? (s.days > 1 ? ' to ' + fmtDay(toDay(s.date) + s.days - 1) : '') : ', ' + fmtRange(s.t, s.dur)) : 'Any time', s.rep && repText(s), names(s), typeOf(s) && typeOf(s).name, s.place, s.rem != null && remText(s.rem), r.old && r.old.rep && (r.scope === 'this' ? 'just this one' : r.scope === 'later' ? 'this and later ones' : 'all of them')].filter(Boolean);
       return h('label', { class: 'row', style: tint(s) }, h('input', { type: 'checkbox', checked: true, onchange: e => { e.target.checked ? off.delete(i) : off.add(i); label(); } }), h('span', {}, h('strong', {}, verb + s.title), h('em', {}, bits.join(' · ')),
-        r.hit.length > 0 && h('em', { class: 'late' }, clashText(r.hit)), r.unknown.length > 0 && h('em', { class: 'late' }, r.unknown.join(', ') + (r.unknown.length > 1 ? ' aren’t' : ' isn’t') + ' in Family members')));
+        r.hit.length > 0 && h('em', { class: 'late' }, clashText(r.hit)), r.unknown.length > 0 && h('em', { class: 'late' }, r.unknown.join(', ') + (r.unknown.length > 1 ? ' aren’t' : ' isn’t') + ' in Group members')));
     }), btn); label(); add(card);
     const save = () => {
       const p = planChanges(good.filter((_, i) => !off.has(i))); if (!p.rows.length) return; pending = here.pending = null; if (p.recs.length) here.ref = p.recs[p.recs.length - 1].id; card.querySelectorAll('input, .btn').forEach(x => { x.disabled = true; }); btn.textContent = 'Saved';
@@ -2074,7 +2075,7 @@ function planner(talk) {
     pending = save;
   }
   const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Tell me what’s on, or ask me to move, cancel or find a time for something. You check it before anything is saved.'),
-    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a family lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
+    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a group lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
     !ai.key && h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
   log.append(intro);
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
@@ -2085,13 +2086,12 @@ function planner(talk) {
 
 function connect() {
   const key = h('input', { type: 'password', id: 'ai-key', placeholder: 'sk-ant-…', 'aria-label': 'Claude key', autocomplete: 'off' }), msg = h('p', { class: 'warn', hidden: true, role: 'alert' });
-  const d = sheet('Connect Claude', ai.key ? [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'When you send something, your words, the names in your family, your event types and shopping list, and upcoming events with their places go to Claude. Notes and private events don’t.'),
+  const d = sheet('Connect Claude', ai.key ? [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events.'),
     h('button', { class: 'btn alt', onclick: () => { store.del('aikey'); d.close(); toast('Claude disconnected'); } }, 'Disconnect Claude')] :
-    [h('p', {}, 'The app already handles everyday requests by itself. Claude understands anything you write, like a long messy message or several changes at once.'),
-      h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
+    [h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
         h('li', {}, h('span', {}, h('b', {}, 'Get a key. '), 'It comes from the Claude Console, which is paid separately from a Claude subscription, usually a few cents a message. Set a low monthly spending limit there.'), h('a', { class: 'btn alt', href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, 'Open the Claude Console')),
-        h('li', {}, h('span', {}, h('b', {}, 'Paste it here. '), 'It’s kept on this device only. It isn’t in family invites or backups.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const k = key.value.trim(); if (!/^sk-ant-[\w-]{10,}$/.test(k)) { msg.hidden = false; msg.textContent = 'That doesn’t look like a key. It starts with sk-ant-.'; return; } msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Checking…', async () => { try { await ai.test(k); if (!store.set('aikey', k)) throw Object.assign(new Error('This browser isn’t letting the key save.'), { plain: true }); d.close(); toast('Claude is connected'); planner(); } catch (x) { msg.hidden = false; msg.textContent = ai.why(x); } }); } }, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))),
-      h('p', { class: 'hint' }, 'When you send something, your words, the names in your family, your event types and shopping list, and upcoming events with their places go to Claude. Notes and private events don’t. If you talk, your browser may send the sound to Apple or Google to turn it into text.')]);
+        h('li', {}, h('span', {}, h('b', {}, 'Paste it here. '), 'It’s kept on this device only. It isn’t in invites or backups.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const k = key.value.trim(); if (!/^sk-ant-[\w-]{10,}$/.test(k)) { msg.hidden = false; msg.textContent = 'That doesn’t look like a key. It starts with sk-ant-.'; return; } msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Checking…', async () => { try { await ai.test(k); if (!store.set('aikey', k)) throw Object.assign(new Error('This browser isn’t letting the key save.'), { plain: true }); d.close(); toast('Claude is connected'); planner(); } catch (x) { msg.hidden = false; msg.textContent = ai.why(x); } }); } }, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))),
+      h('p', { class: 'hint' }, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events. Your voice may go to Apple or Google to become text.')]);
 }
 
 /* ---------- Find a time ---------- */
@@ -2130,8 +2130,8 @@ const STORES = [['Coles', 10], ['Woolworths', 5], ['Aldi', 11], ['IGA', 4], ['Bu
 const freeHue = list => { const used = new Set([...list().map(t => t.color), ...people().map(p => p.color)]), mine = new Set(list().map(t => t.color)), all = HUES.map((_, i) => i).reverse(); return all.find(i => !used.has(i)) ?? all.find(i => !mine.has(i)) ?? list().length % HUES.length; };
 /* Add a type or a store, or change one. */
 const KINDS = {
-  types: { all: () => types(), one: 'type', eg: 'Work, footy, piano…', ideas: IDEAS, keep: 'Its events stay on the calendar', gone: 'Its events stay, and go back to the colour of who they’re for.' },
-  shops: { all: () => shops(), one: 'store', eg: 'Coles, Bunnings, the markets…', ideas: STORES, keep: 'Its shopping stays on the list', gone: 'Its shopping stays on the list, under Any store.' }
+  types: { all: () => types(), one: 'type', eg: 'Work, footy, piano…', ideas: IDEAS, gone: 'Its events stay, and go back to the colour of who they’re for.' },
+  shops: { all: () => shops(), one: 'store', eg: 'Coles, Bunnings, the markets…', ideas: STORES, gone: 'Its shopping stays on the list, under Any store.' }
 };
 function typeSheet(t, then, list = 'types') {
   const K = KINDS[list], all = K.all; let color = t ? t.color : freeHue(all), auto = !t; const name = h('input', { type: 'text', id: 'type-name', value: t ? t.name : '', placeholder: K.eg, maxLength: 40, autocomplete: 'off', enterKeyHint: 'done', oninput: () => { err.hidden = true; } }), err = h('p', { class: 'warn', hidden: true, role: 'alert' }), pal = h('div', { class: 'pal', role: 'group', 'aria-label': 'Colour' });
@@ -2144,7 +2144,7 @@ function typeSheet(t, then, list = 'types') {
   const ideas = !t && K.ideas.filter(([n]) => !all().some(x => x.name.toLowerCase() === n.toLowerCase()));
   const d = sheet((t ? 'Change ' : 'New ') + K.one, h('form', { style: 'display:grid;gap:16px', onsubmit: e => { e.preventDefault(); save(); } }, h('label', {}, 'Name', name),
     ideas && ideas.length > 0 && h('div', { class: 'pick', role: 'group', 'aria-label': 'Ideas' }, ideas.map(([n, c]) => h('button', { type: 'button', style: 'padding:0 15px', onclick: () => { name.value = n; err.hidden = true; if (auto && !all().some(x => x.color === c)) { color = c; draw(); } } }, n))), err, h('div', { class: 'lab' }, 'Colour', pal),
-    t && h('div', { class: 'menu' }, menuRow('trash', 'Delete this ' + K.one, K.keep, async () => { if (await ask('Delete ' + t.name + '?', K.gone, [['y', 'Delete ' + t.name, true], [null, 'Keep']])) { d.close(); commit([[list, { ...t, d: 1 }]], 'Deleted ' + t.name); if (then) then(null); } })), h('button', { type: 'submit', hidden: true, tabIndex: -1 })),
+    t && h('div', { class: 'menu' }, menuRow('trash', 'Delete this ' + K.one, null, async () => { if (await ask('Delete ' + t.name + '?', K.gone, [['y', 'Delete ' + t.name, true], [null, 'Keep']])) { d.close(); commit([[list, { ...t, d: 1 }]], 'Deleted ' + t.name); if (then) then(null); } })), h('button', { type: 'submit', hidden: true, tabIndex: -1 })),
     { foot: [h('button', { class: 'btn alt', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn', onclick: save }, t ? 'Save' : 'Add')] });
   if (!t) name.focus();
 }
@@ -2178,17 +2178,16 @@ function birthdays() {
       for (const b of list.filter(b => b.on)) recs.push(['items', blank({ id: bdayId(b) + (pv ? '-p' : ''), title: b.name + '’s birthday', date: toIso(dayOf(b.y || 2024, b.m - 1, b.d)), rep: { f: 'y', n: 1 }, cat: type.id, ...(pv ? { pv: 1 } : {}) })]);
       const n = recs.filter(r => r[0] === 'items').length; d.close(); commit(recs, 'Added ' + n + (n === 1 ? ' birthday' : ' birthdays'));
     };
-    put(out, h('p', {}, 'Found ' + list.length + (old ? ' new, and ' + old + ' you already have' : '') + '. Untick any you don’t want.'), swRow('Private', 'Kept on this device only. Leave it off to share them with the family.', pv, v => { pv = v; }, 'bday-private'),
+    put(out, h('p', {}, 'Found ' + list.length + (old ? ' new, and ' + old + ' you already have' : '') + '. Untick any you don’t want.'), swRow('Private', 'Only on this device', pv, v => { pv = v; }, 'bday-private'),
       h('div', {}, list.map(b => h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: true, onchange: e => { b.on = e.target.checked; label(); } }), h('span', {}, h('strong', {}, b.name), h('em', {}, b.d + ' ' + MO[b.m - 1] + (b.y ? ', turns ' + (parts(b.day).y - b.y) : '')))))), btn); label(); out.scrollIntoView({ block: 'nearest' });
   };
   const step = (a, b) => h('li', {}, h('span', {}, h('b', {}, a + ' '), b));
-  const d = sheet('Birthdays from contacts', [h('p', {}, 'Apps like this one can’t look in your contacts, so you hand it a contacts file. It’s read on this device and not sent anywhere.'),
-    h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' }, isApple ? [step('Open the Contacts app.', 'Tap Lists at the top left.'), step('Press and hold your list,', 'like All iCloud, and tap Export. Make sure Birthday is ticked.'), step('Save to Files.', 'Then come back here and choose it.')] : [step('On your iPhone:', 'in Contacts, tap Lists, press and hold your list, then Export and save or send yourself the file.'), step('Google Contacts:', 'on a computer, choose Export, then vCard.'), step('Choose the file here.', 'It ends in .vcf.')]),
+  const d = sheet('Birthdays from contacts', [h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' }, isApple ? [step('Open the Contacts app.', 'Tap Lists at the top left.'), step('Press and hold your list,', 'like All iCloud, and tap Export. Make sure Birthday is ticked.'), step('Save to Files.', 'Then come back here and choose it.')] : [step('On your iPhone:', 'in Contacts, tap Lists, press and hold your list, then Export and save or send yourself the file.'), step('Google Contacts:', 'on a computer, choose Export, then vCard.'), step('Choose the file here.', 'It ends in .vcf.')]),
     h('button', { class: 'btn', onclick: () => file.click() }, 'Choose the contacts file'), file, out]);
 }
 function kinds() {
-  const box = h('div', { class: 'menu kinds' }), draw = () => put(box, types().map(t => { const n = live().filter(i => i.cat === t.id).length; return h('button', { onclick: () => typeSheet(t, draw) }, sq(t), h('span', {}, t.name, h('small', {}, n === 1 ? '1 thing' : n + ' things')), icon('edit')); }));
-  draw(); sheet('Event types', [h('p', {}, 'Give events a type, like Work or School, and they take its colour. Dots show who each one is for.'), box, h('button', { class: 'btn', onclick: () => typeSheet(null, draw) }, icon('plus'), 'New type'), h('p', { class: 'hint' }, 'Choose the type when you add or edit an event. Tap a type’s name at the ' + (wide() ? 'side' : 'top') + ' of the calendar to hide or show it.')]);
+  const box = h('div', { class: 'menu kinds' }), draw = () => put(box, types().map(t => { return h('button', { onclick: () => typeSheet(t, draw) }, sq(t), h('span', {}, t.name), icon('edit')); }));
+  draw(); sheet('Event types', [box, h('button', { class: 'btn', onclick: () => typeSheet(null, draw) }, icon('plus'), 'New type')]);
 }
 function family() {
   const box = h('div', { style: 'display:grid;gap:10px' });
@@ -2198,7 +2197,7 @@ function family() {
     h('button', { class: 'ico', 'aria-label': 'Remove ' + p.name, onclick: async () => { if (await ask('Remove ' + p.name + '?', 'Their events stay on the calendar and show as everyone’s.', [['y', 'Remove ' + p.name, true], [null, 'Keep']])) { commit([['people', { ...p, d: 1 }]], 'Removed ' + p.name); draw(); } } }, icon('trash')))),
     h('form', { class: 'quick', onsubmit: e => { e.preventDefault(); const v = $('p-new').value.trim(); if (!v) return; commit([['people', { id: uid(), name: v, color: nextColor(), o: tick(), d: 0 }]]); draw(); $('p-new').focus(); } }, h('input', { type: 'text', id: 'p-new', placeholder: 'Add someone', 'aria-label': 'Add someone', maxLength: 40, autocomplete: 'off' }), h('button', { class: 'btn', type: 'submit' }, 'Add')));
   const colour = p => { const d = sheet('Colour for ' + p.name, h('div', { class: 'pal' }, COLORS.map((c, i) => h('button', { style: '--c:' + c[1] + ';--on:' + c[2], 'aria-pressed': String(p.color === i), onclick: () => { d.close(); commit([['people', { ...p, color: i }]]); draw(); } }, c[0])))); };
-  draw(); sheet('Family', [box, h('p', { class: 'hint' }, 'Pets, the car or the holiday house work too: anything you book time for.')]);
+  draw(); sheet('Group members', box);
 }
 
 /* ---------- Family sync through a private GitHub repository ---------- */
@@ -2208,7 +2207,7 @@ const sync = (() => {
   const b64 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 8192) o += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(o); };
   const un64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
   const call = (c, path, o = {}) => fetch(API + '/repos/' + c.repo + path, { ...o, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + c.key, ...(o.headers || {}) } });
-  const why = s => s === 401 ? 'The family key has expired or was deleted. Make a new one and share a new invite.' : s === 403 || s === 429 ? 'GitHub is refusing the family key. Check it has Contents set to Read and write.' : s === 404 ? 'GitHub can’t find the calendar’s storage, or the key isn’t allowed to open it.' : 'GitHub had a problem (' + s + '). It will try again.';
+  const why = s => s === 401 ? 'The group key has expired or was deleted. Make a new one and share a new invite.' : s === 403 || s === 429 ? 'GitHub is refusing the group key. Check it has Contents set to Read and write.' : s === 404 ? 'GitHub can’t find the calendar’s storage, or the key isn’t allowed to open it.' : 'GitHub had a problem (' + s + '). It will try again.';
   class Halt extends Error { constructor(s) { super(why(s)); this.code = s; } }
   async function pull(c) {
     const r = await call(c, '/contents/calendar.json', etag ? { headers: { 'If-None-Match': etag } } : {});
@@ -2249,7 +2248,7 @@ const sync = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); else if (cfg && state === 'busy') run(); });
   return {
     run, soon, get cfg() { return cfg; }, get state() { return state; }, get err() { return err; }, get last() { return last; },
-    look() { if (!cfg || demo) return null; return { ok: { icon: 'cloudok', text: 'Up to date with the family' }, busy: { icon: 'cloud', text: 'Syncing' }, wait: { icon: 'cloud', text: 'Syncing' }, off: { icon: 'off', text: 'Offline. Changes will sync later' }, bad: { icon: 'warn', text: 'Sync needs attention' } }[state]; },
+    look() { if (!cfg || demo) return null; return { ok: { icon: 'cloudok', text: 'Up to date with the group' }, busy: { icon: 'cloud', text: 'Syncing' }, wait: { icon: 'cloud', text: 'Syncing' }, off: { icon: 'off', text: 'Offline. Changes will sync later' }, bad: { icon: 'warn', text: 'Sync needs attention' } }[state]; },
     async connect(c) {
       let r; try { r = await call(c, ''); } catch (e) { throw new Error('No internet connection. Joining needs it once; after that you can go offline.'); }
       if (r.status === 404) throw new Error('GitHub can’t find ' + c.repo + ' with that key. Check the name, and that the key was given access to that repository.'); if (!r.ok) throw new Error(why(r.status));
@@ -2272,13 +2271,13 @@ const busyBtn = async (b, label, fn) => { const t = b.textContent; b.disabled = 
 
 function share() {
   if (demo) return toast('Start your own calendar first, then share it.');
-  if (PREVIEW) return sheet('Share with family', [h('p', {}, 'This is a preview, so it stays on your device only.'), h('p', {}, 'Once the files are on your own GitHub page, this screen walks you through a private family space. It gives you one invite to send, and everyone’s phones stay matched up, even after being offline.')]);
+  if (PREVIEW) return sheet('Share with group', [h('p', {}, 'This is a preview, so it stays on your device only.'), h('p', {}, 'Once the files are on your own GitHub page, this screen walks you through a private group space. It gives you one invite to send, and everyone’s phones stay matched up, even after being offline.')]);
   const box = h('div', { style: 'display:grid;gap:18px' }); let dlg;
   const on = () => {
     const s = sync.look() || {}, ago = Math.round((Date.now() - sync.last) / 6e4), bad = sync.state === 'bad';
     box.replaceChildren(h('p', { class: 'stat' + (bad ? ' bad' : '') }, icon(s.icon || 'cloud'), h('span', {}, s.text, h('span', { class: 'hint', style: 'display:block' }, bad ? sync.err : sync.last ? 'Last matched ' + (ago < 1 ? 'just now' : ago < 60 ? ago + ' min ago' : ago < 1440 ? Math.round(ago / 60) + ' h ago' : Math.round(ago / 1440) + ' days ago') : ''))),
-      h('div', { style: 'display:grid;gap:8px' }, h('h3', { style: 'font:700 19px var(--display)' }, 'Invite someone'), h('p', {}, 'Send this only to family. Anyone who has it can see and change the calendar.'),
-        h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: async () => { const text = 'Our family calendar. Open this link on your phone, add it to your home screen, then open it from there. If it asks for an invite, paste this whole message.\n' + inviteLink(); if (navigator.share) try { await navigator.share({ text }); } catch (e) { } else copy(text, 'Invite copied'); } }, icon('share'), 'Send invite'), h('button', { class: 'btn alt', onclick: () => copy(inviteLink(), 'Invite copied') }, icon('copy'), 'Copy'))),
+      h('div', { style: 'display:grid;gap:8px' }, h('h3', { style: 'font:700 19px var(--display)' }, 'Invite someone'), h('p', {}, 'Anyone who has the invite can see and change the calendar.'),
+        h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: async () => { const text = 'Our group calendar. Open this link on your phone, add it to your home screen, then open it from there. If it asks for an invite, paste this whole message.\n' + inviteLink(); if (navigator.share) try { await navigator.share({ text }); } catch (e) { } else copy(text, 'Invite copied'); } }, icon('share'), 'Send invite'), h('button', { class: 'btn alt', onclick: () => copy(inviteLink(), 'Invite copied') }, icon('copy'), 'Copy'))),
       h('div', { class: 'btns' }, h('button', { class: 'btn alt', onclick: () => sync.run() }, 'Sync now'), h('button', { class: 'btn alt', onclick: replace }, 'Use a new key'), h('button', { class: 'btn alt', onclick: async () => { if (await ask('Stop syncing on this device?', 'The calendar stays here, but it stops matching everyone else’s.', [['y', 'Stop syncing', true], [null, 'Keep syncing']])) { sync.leave(); draw(); } } }, 'Stop syncing')),
       h('p', { class: 'hint' }, 'Kept in ' + sync.cfg.repo + '. To cut off everyone at once, delete the key on GitHub.'));
   };
@@ -2287,20 +2286,20 @@ function share() {
   const link = (u, t) => h('a', { class: 'btn alt', href: u, target: '_blank', rel: 'noopener' }, t);
   const joinForm = () => { const i = h('textarea', { id: 'join-code', placeholder: 'Paste the invite here', 'aria-label': 'Invite', autocomplete: 'off', spellcheck: false }); return h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const c = decode(i.value); if (!c) return fail(new Error('That doesn’t look like an invite. Copy the whole message and paste it again.')); msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Joining…', async () => { try { await sync.connect(c); draw(); toast('You’re in. This works offline from now on.'); } catch (x) { fail(x); } }); } }, i, h('button', { class: 'btn', type: 'submit' }, 'Join')); };
   function steps() {
-    const repo = h('input', { type: 'text', id: 'gh-repo', placeholder: 'yourname/family-calendar-data', 'aria-label': 'Repository', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: sync.cfg ? sync.cfg.repo : '' }), key = h('input', { type: 'password', id: 'gh-key', placeholder: 'github_pat_…', 'aria-label': 'Key', autocomplete: 'off' });
+    const repo = h('input', { type: 'text', id: 'gh-repo', placeholder: 'yourname/group-calendar-data', 'aria-label': 'Repository', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, value: sync.cfg ? sync.cfg.repo : '' }), key = h('input', { type: 'password', id: 'gh-key', placeholder: 'github_pat_…', 'aria-label': 'Key', autocomplete: 'off' });
     msg.hidden = true;
     box.replaceChildren(h('p', {}, 'One person does this once. Everyone else just gets an invite and needs no GitHub account.'),
       h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
-        h('li', {}, h('span', {}, h('b', {}, 'Make a private space. '), 'Leave it set to Private and tap Create repository.'), link('https://github.com/new?name=family-calendar-data&visibility=private&description=Our+family+calendar', 'Open GitHub')),
-        h('li', {}, h('span', {}, h('b', {}, 'Make a key for it. '), 'Under Repository access choose “Only select repositories” and pick family-calendar-data. Then generate it and copy the key.'), link('https://github.com/settings/personal-access-tokens/new?name=Family+calendar&description=Lets+family+phones+update+the+calendar&expires_in=none&contents=write', 'Open the key page'), h('span', { class: 'hint' }, 'It’s set to never expire so nobody’s phone drops off. You can delete it on GitHub any time.')),
-        h('li', {}, h('span', {}, h('b', {}, 'Connect. '), 'The key is kept on this device and in the invites you send.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const c = { repo: repo.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), key: key.value.trim() }; if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) return fail(new Error('Type it as yourname/family-calendar-data.')); if (!/^[\w-]{10,300}$/.test(c.key)) return fail(new Error('Paste the whole key. It starts with github_pat_.')); msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Connecting…', async () => { try { await sync.connect(c); draw(); toast('Connected. Now invite the family.'); } catch (x) { fail(x); } }); } }, repo, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))));
+        h('li', {}, h('span', {}, h('b', {}, 'Make a private space. '), 'Leave it set to Private and tap Create repository.'), link('https://github.com/new?name=group-calendar-data&visibility=private&description=Our+group+calendar', 'Open GitHub')),
+        h('li', {}, h('span', {}, h('b', {}, 'Make a key for it. '), 'Under Repository access choose “Only select repositories” and pick group-calendar-data. Then generate it and copy the key.'), link('https://github.com/settings/personal-access-tokens/new?name=Group+calendar&description=Lets+group+phones+update+the+calendar&expires_in=none&contents=write', 'Open the key page'), h('span', { class: 'hint' }, 'It’s set to never expire so nobody’s phone drops off. You can delete it on GitHub any time.')),
+        h('li', {}, h('span', {}, h('b', {}, 'Connect. '), 'The key is kept on this device and in the invites you send.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const c = { repo: repo.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), key: key.value.trim() }; if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) return fail(new Error('Type it as yourname/group-calendar-data.')); if (!/^[\w-]{10,300}$/.test(c.key)) return fail(new Error('Paste the whole key. It starts with github_pat_.')); msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Connecting…', async () => { try { await sync.connect(c); draw(); toast('Connected. Now invite the group.'); } catch (x) { fail(x); } }); } }, repo, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))));
   }
   const draw = () => {
     if (sync.cfg) return on();
-    box.replaceChildren(h('p', {}, 'Everyone sees the same calendar and can change it. It keeps working with no signal and catches up when you’re back online.'), h('button', { class: 'btn', onclick: steps }, 'Set it up for our family'), h('h3', { style: 'font:700 19px var(--display)' }, 'Got an invite?'), joinForm(), msg);
+    box.replaceChildren(h('button', { class: 'btn', onclick: steps }, 'Set it up for our group'), h('h3', { style: 'font:700 19px var(--display)' }, 'Got an invite?'), joinForm(), msg);
   };
   draw(); const re = () => { if (sync.cfg && !box.querySelector('#gh-key')) on(); }; document.addEventListener('syncstate', re);
-  dlg = sheet('Share with family', box, { onclose: () => document.removeEventListener('syncstate', re) });
+  dlg = sheet('Share with group', box, { onclose: () => document.removeEventListener('syncstate', re) });
 }
 
 /* ---------- Reminders that arrive when the app is closed ----------
@@ -2436,7 +2435,7 @@ function weatherPick() {
         const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=' + encodeURIComponent(v)); if (!r.ok) throw 0; const l = (await r.json()).results || [];
         put(out, l.length ? l.map(x => menuRow('pin', x.name, [x.admin1, x.country].filter(Boolean).join(', '), () => choose({ lat: +(+x.latitude).toFixed(2), lon: +(+x.longitude).toFixed(2), name: String(x.name).replace(/\n/g, ' ').slice(0, 60) }))) : h('p', { class: 'hint' }, 'Can’t find that one. Try the nearest bigger town, without the state.'));
       } catch (e) { put(out, h('p', { class: 'warn' }, 'Couldn’t look that up. Check your connection and try again.')); }
-    } }, q, h('button', { class: 'btn', type: 'submit' }, 'Find')), out, h('p', { class: 'hint' }, 'From Open-Meteo.com, which gets the town but nothing about you or your events.'));
+    } }, q, h('button', { class: 'btn', type: 'submit' }, 'Find')), out, h('p', { class: 'hint' }, 'Weather by Open-Meteo.com'));
     if (ask) q.focus();
   };
   draw(); return h('div', { class: 'lab' }, 'Forecast in the briefs', box);
@@ -2454,16 +2453,14 @@ function reminders() {
       const who = h('div', { class: 'pick' }), paint = () => { const w = push.me().who.filter(person); put(who, h('button', { class: 'fam', style: 'padding-left:15px', 'aria-pressed': String(!w.length), onclick: () => { push.set({ who: [] }); paint(); } }, 'Everyone'), people().map(p => h('button', { style: css(p), 'aria-pressed': String(w.includes(p.id)), onclick: () => { push.set({ who: w.includes(p.id) ? w.filter(x => x !== p.id) : [...w, p.id] }); paint(); } }, pip(p), p.name))); }; paint();
       const brief = (key, usual, label, sub) => {
         const time = h('input', { type: 'time', id: 'push-' + key, 'aria-label': label + ' time', value: hhmm(m[key] < 0 ? usual : m[key]), disabled: m[key] < 0, onchange: () => { if (time.value) push.set({ [key]: fromHhmm(time.value) }); } });
-        return h('div', { class: 'brief' }, swRow(label, sub, m[key] >= 0, v => { time.disabled = !v; push.set({ [key]: v ? fromHhmm(time.value || hhmm(usual)) : -1 }); hint(); }, 'push-on-' + key), time);
+        return h('div', { class: 'brief' }, swRow(label, sub, m[key] >= 0, v => { time.disabled = !v; push.set({ [key]: v ? fromHhmm(time.value || hhmm(usual)) : -1 }); }, 'push-on-' + key), time);
       };
-      const allDay = h('p', { class: 'hint' }), hint = () => { allDay.textContent = 'An event’s own reminder is used if you set one. ' + (push.me().wam >= 0 ? 'All-day events and to-dos without a time are in the morning brief.' : 'All-day events and to-dos without a time come at 8am.'); }; hint();
-      return put(box, h('p', { class: 'stat' }, icon('check'), 'Reminders are on for this device, even when the app is closed.'), brief('wam', 420, 'Morning brief', 'What’s on today'), brief('wpm', 1200, 'Night brief', 'What’s on tomorrow'), weatherPick(), h('label', {}, 'Remind me about', def), allDay,
+      return put(box, h('p', { class: 'stat' }, icon('check'), 'Reminders are on.'), brief('wam', 420, 'Morning brief', null), brief('wpm', 1200, 'Night brief', null), weatherPick(), h('label', {}, 'Remind me about', def),
         h('div', { class: 'lab' }, 'Whose events', who), msg,
-        h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: e => run(e.currentTarget, 'Sending…', async () => { await push.test(); toast('Sent. It should pop up in a moment.'); }) }, 'Send a test'), h('button', { class: 'btn alt', onclick: e => run(e.currentTarget, 'Turning off…', async () => { await push.stop(); draw(); }) }, 'Turn off here')),
-        h('p', { class: 'hint' }, sync.cfg ? 'Turn this on once on each device. Events added on any of them remind all of them.' : 'This device only knows its own events. Use Share with family to match your phone and computer.'));
+        h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: e => run(e.currentTarget, 'Sending…', async () => { await push.test(); toast('Sent. It should pop up in a moment.'); }) }, 'Send a test'), h('button', { class: 'btn alt', onclick: e => run(e.currentTarget, 'Turning off…', async () => { await push.stop(); draw(); }) }, 'Turn off here')));
     }
     const url = push.url(), go = b => u => run(b, 'Turning on…', async () => { await push.start(u); draw(); toast('Reminders are on. A test is on its way.'); });
-    if (url) return put(box, h('p', {}, 'Get a notification before your events, even when the app is closed. Do this once on each device.'), h('p', { class: 'hint' }, 'Event names are scrambled before they leave this device, so the service that sends them can’t read them.'), msg, h('button', { class: 'btn', onclick: e => go(e.currentTarget)(url) }, icon('bell'), 'Turn on reminders here'));
+    if (url) return put(box, msg, h('button', { class: 'btn', onclick: e => go(e.currentTarget)(url) }, icon('bell'), 'Turn on reminders here'));
     const addr = h('input', { type: 'url', id: 'push-url', placeholder: 'something.workers.dev', 'aria-label': 'Address from Cloudflare', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
     put(box, h('p', {}, 'To reach you when the app is closed, something has to be awake to send the reminder. Cloudflare can do that for free. You only set it up once.'),
       h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
@@ -2476,13 +2473,13 @@ function reminders() {
 
 /* ---------- Menu, settings, files ---------- */
 function menu() {
-  const act = fn => () => { d.close(); fn(); }, n = people().length;
+  const act = fn => () => { d.close(); fn(); };
   const d = sheet('Menu', h('div', { class: 'menu' },
-    menuRow('clock', 'Find a time', 'When is everyone free?', act(() => findTime())), menuRow('search', 'Search', null, act(search)), menuRow('cart', 'Shopping list', (n => n ? n + ' to buy' : 'Split up by store')(buys().filter(b => !b.got).length), act(openShopping)), menuRow('people', 'Family members', n + (n === 1 ? ' person' : ' people'), act(family)), menuRow('tag', 'Event types', types().length ? types().map(t => t.name).join(', ') : 'Colour events by Work, School and so on', act(kinds)), menuRow('cake', 'Birthdays from contacts', 'Add them all at once', act(birthdays)),
-    !PREVIEW && menuRow('bell', 'Reminders', push.on() ? 'On for this device' : 'Get notified, even when the app is closed', act(reminders)),
-    menuRow('share', 'Share with family', sync.cfg && !demo ? (sync.look() || {}).text : 'Same calendar on everyone’s phone', act(share)),
-    !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', offline ? 'Ready to use offline' : 'Opens like an app and works offline', act(install)),
-    !PREVIEW && menuRow('print', 'Print this month', 'For the fridge', act(printMonth)), menuRow('file', 'Import and back up', 'Bring in Google or Apple calendars', act(files)), !PREVIEW && menuRow('mic', ai.key ? 'Claude is connected' : 'Connect Claude', ai.key ? null : 'Plan by typing or talking', act(connect)), menuRow('gear', 'Settings', 'Theme, holidays and first day of the week', act(settings))));
+    menuRow('clock', 'Find a time', null, act(() => findTime())), menuRow('search', 'Search', null, act(search)), menuRow('cart', 'Shopping list', null, act(openShopping)), menuRow('people', 'Group members', null, act(family)), menuRow('tag', 'Event types', null, act(kinds)), menuRow('cake', 'Birthdays from contacts', null, act(birthdays)),
+    !PREVIEW && menuRow('bell', 'Reminders', null, act(reminders)),
+    menuRow('share', 'Share with group', null, act(share)),
+    !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', null, act(install)),
+    !PREVIEW && menuRow('print', 'Print this month', null, act(printMonth)), menuRow('file', 'Import and back up', null, act(files)), !PREVIEW && menuRow('mic', ai.key ? 'Claude is connected' : 'Connect Claude', null, act(connect)), menuRow('gear', 'Settings', null, act(settings))));
 }
 const THEMES = [['red', 'Red', '#cd2e23'], ['orange', 'Orange', '#b8500c'], ['green', 'Green', '#2f7339'], ['teal', 'Teal', '#0b736e'], ['blue', 'Blue', '#1f5fbf'], ['purple', 'Purple', '#6b3fb8'], ['pink', 'Pink', '#b82a72'], ['charcoal', 'Charcoal', '#3b3533']];
 function themePick() {
@@ -2496,9 +2493,9 @@ function settings() {
   const first = h('select', { id: 'set-first', onchange: () => { prefs.first = +first.value; savePrefs(); render(); } }, [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => h('option', { value: v }, l))); first.value = prefs.first;
   sheet('Settings', [
     h('div', { class: 'lab' }, 'Theme', themePick()),
-    swRow('WA public holidays', 'To the end of 2029. Some regions hold the King’s Birthday on another day.', prefs.hols, v => { prefs.hols = v; savePrefs(); render(); }, 'set-hols'),
+    swRow('WA public holidays', null, prefs.hols, v => { prefs.hols = v; savePrefs(); render(); }, 'set-hols'),
     h('label', {}, 'Week starts on', first),
-    !PREVIEW && h('p', { class: 'hint' }, offline ? 'Ready to use offline on this device.' : 'Not saved for offline use yet. Open it once from its web address with a connection.')
+    !PREVIEW && !offline && h('p', { class: 'hint' }, 'Not saved for offline use yet. Open it once from its web address with a connection.')
   ]);
 }
 async function giveFile(name, text, type) {
@@ -2522,7 +2519,7 @@ function files() {
   });
   draw(); const day = toIso(today());
   sheet('Import and back up', [h('div', { class: 'lab' }, 'Bring in a calendar file. Who is it for?', pick), h('button', { class: 'btn', onclick: () => file.click() }, 'Choose a file'), file, out, h('p', { class: 'hint' }, 'In Google Calendar on a computer: Settings, Import and export, Export. Unzip it and choose the .ics file here.'),
-    PREVIEW ? null : h('div', { class: 'menu' }, menuRow('file', 'Save a backup', live().some(i => i.pv) ? 'Everything, private events too, so keep it to yourself' : 'Everything, to bring back later', () => { const all = JSON.parse(canon({ ...db, devices: [] })), mine = privates(db); giveFile('family-calendar-backup-' + day + '.json', JSON.stringify(mine.length ? { ...all, mine } : all, null, 1), 'application/json'); }), menuRow('month', 'Export as a calendar file', 'For Google, Apple or Outlook', () => giveFile('family-calendar-' + day + '.ics', toIcs(live().filter(i => i.k === 'event' && !i.pv), db.people), 'text/calendar')))]);
+    PREVIEW ? null : h('div', { class: 'menu' }, menuRow('file', 'Save a backup', live().some(i => i.pv) ? 'Includes your private events' : null, () => { const all = JSON.parse(canon({ ...db, devices: [] })), mine = privates(db); giveFile('calendar-backup-' + day + '.json', JSON.stringify(mine.length ? { ...all, mine } : all, null, 1), 'application/json'); }), menuRow('month', 'Export as a calendar file', null, () => giveFile('calendar-' + day + '.ics', toIcs(live().filter(i => i.k === 'event' && !i.pv), db.people), 'text/calendar')))]);
 }
 function printMonth() {
   const p = parts(sel), f = dayOf(p.y, p.m, 1), a = weekStart(f, prefs.first), weeks = Math.ceil((f + monthDays(p.y, p.m) - a) / 7), all = occs(a, a + weeks * 7 - 1).filter(o => !o.it.pv); // it goes on the fridge
@@ -2562,13 +2559,13 @@ function welcome(joining, here) {
     const msg = h('p', { class: 'warn', hidden: true, role: 'alert' }), safari = isApple && !installed() && !here;
     if (safari) { const l = document.querySelector('link[rel=manifest]'); if (l) l.remove(); } // so the home-screen icon opens with this invite
     const mine = live().length > 0 || people().length > 0;
-    return w.replaceChildren(pad, h('h1', {}, 'You’re invited to the family calendar'), h('div', { class: 'card' }, safari
+    return w.replaceChildren(pad, h('h1', {}, 'You’re invited to the group calendar'), h('div', { class: 'card' }, safari
       ? [h('p', {}, 'On an iPhone, add it to your home screen first:'), iosSteps(), h('button', { class: 'btn alt', onclick: () => copy('FC1-' + /FC1-([\w-]+)/.exec(location.hash)[1], 'Copied') }, icon('copy'), 'Copy the invite'), h('p', { class: 'hint' }, 'Copy it now in case the app asks you to paste it.'), h('button', { class: 'txt', onclick: () => welcome(joining, true) }, 'Use it in this browser instead')]
-      : [h('p', {}, 'It’s kept in ' + joining.repo + '. Anyone in the family can see and change what’s on it.'), mine && h('p', { class: 'warn' }, 'This device already has a calendar. Joining adds its events to the shared one.'), msg, h('button', { class: 'btn', onclick: e => busyBtn(e.target, 'Joining…', async () => { try { await sync.connect(joining); start(); toast('You’re in. This works offline from now on.'); } catch (x) { msg.hidden = false; msg.textContent = x.message; } }) }, 'Join'), h('button', { class: 'btn alt', onclick: start }, 'Not now')]));
+      : [h('p', {}, 'It’s kept in ' + joining.repo + '. Anyone in the group can see and change what’s on it.'), mine && h('p', { class: 'warn' }, 'This device already has a calendar. Joining adds its events to the shared one.'), msg, h('button', { class: 'btn', onclick: e => busyBtn(e.target, 'Joining…', async () => { try { await sync.connect(joining); start(); toast('You’re in. This works offline from now on.'); } catch (x) { msg.hidden = false; msg.textContent = x.message; } }) }, 'Join'), h('button', { class: 'btn alt', onclick: start }, 'Not now')]));
   }
   const list = h('div', { style: 'display:grid;gap:10px' }), row = (ph, v = '') => { const i = list.children.length; list.append(h('div', { class: 'person', style: 'grid-template-columns:44px 1fr' }, h('span', { class: 'sws' }, h('i', { class: 'pip', style: css({ color: [0, 3, 4, 5, 2, 6, 1, 7, 8, 9][i % 10] }) + ';font-style:normal;box-shadow:0 0 0 2px #fff' })), h('input', { type: 'text', id: 'w-' + i, placeholder: ph, 'aria-label': 'Name ' + (i + 1), maxLength: 40, value: v, autocomplete: 'off' }))); };
   row('You'); row('Someone else');
-  w.replaceChildren(pad, h('h1', {}, 'Who’s in the family?'), h('form', { onsubmit: e => { e.preventDefault(); const ns = [...list.querySelectorAll('input')].map((x, i) => [x.value.trim(), [0, 3, 4, 5, 2, 6, 1, 7, 8, 9][i % 10]]).filter(x => x[0]); if (!ns.length) return $('w-0').focus(); start(); commit(ns.map(([name, color], i) => ['people', { id: uid(), name, color, o: tick() + i, d: 0 }])); toast('All set. Tap + and type something like “Swimming Tue 4pm”.'); } },
+  w.replaceChildren(pad, h('h1', {}, 'Who’s in the group?'), h('form', { onsubmit: e => { e.preventDefault(); const ns = [...list.querySelectorAll('input')].map((x, i) => [x.value.trim(), [0, 3, 4, 5, 2, 6, 1, 7, 8, 9][i % 10]]).filter(x => x[0]); if (!ns.length) return $('w-0').focus(); start(); commit(ns.map(([name, color], i) => ['people', { id: uid(), name, color, o: tick() + i, d: 0 }])); toast('All set. Tap + and type something like “Swimming Tue 4pm”.'); } },
     list, h('button', { class: 'lnk', onclick: () => { row('Another name'); list.lastChild.querySelector('input').focus(); } }, 'Add another'), h('button', { class: 'btn', type: 'submit' }, 'Start our calendar')),
     h('div', { class: 'links' }, h('button', { class: 'lnk', onclick: () => { start(); share(); } }, 'I have an invite'), h('button', { class: 'lnk', onclick: startDemo }, 'Look at an example first')));
 }
