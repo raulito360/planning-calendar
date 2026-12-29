@@ -39,7 +39,7 @@
   --fam: #e6dedb; --on-fam: #231f1e; --school: #a37c14; --hol: #3d1f1b; --shade: rgba(0, 0, 0, .6); color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
-html, body { height: 100%; }
+html, body { height: var(--full, 100%); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); overflow: hidden; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: inherit; }
 ul { list-style: none; }
@@ -82,7 +82,7 @@ header .pill { background: var(--red-deep); }
 
 main { grid-area: main; overflow: auto; overscroll-behavior: contain; position: relative; outline: 0; }
 #side { display: none; }
-nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); padding: 4px 8px calc(4px + var(--sab)); background: var(--bg); }
+nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); padding: 4px 8px max(4px, calc(var(--sab) - 10px)); background: var(--bg); }
 .tabs button { display: grid; justify-items: center; gap: 1px; padding: 6px 0 4px; font-size: 13px; color: var(--dim); border-radius: 10px; }
 .tabs [aria-current] { color: var(--redtext); font-weight: 700; }
 .tabs .add { place-self: center; width: 54px; height: 54px; border-radius: 50%; background: var(--red); color: #fff; place-items: center; padding: 0; align-content: center; }
@@ -971,13 +971,16 @@ const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platf
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const inPerth = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Australia/Perth'; } catch (e) { return false; } })();
 
-/* From the home screen, an iPhone can give the page a height that leaves out the status bar, so the app stops
-   short of the bottom. Use the real screen height then; --gap is how far fixed things need to move down. */
+/* From the home screen, an iPhone lays the page out short by the height of the status bar, and what it reports
+   can change a moment later without the layout following. An iPhone app always has the whole screen, so use the
+   screen's own size there and never go back. An iPad can be in a smaller window, so only top up a small gap.
+   --gap is how far fixed things need to move down. */
 function fillScreen() {
-  const st = document.documentElement.style, up = innerHeight > innerWidth, full = Math[up ? 'max' : 'min'](screen.width, screen.height), across = Math[up ? 'min' : 'max'](screen.width, screen.height), miss = full - innerHeight;
-  if (!isApple || !installed() || across !== innerWidth || miss < 1 || miss > 70) { st.removeProperty('--full'); st.removeProperty('--gap'); return; }
+  const st = document.documentElement.style, phone = /iPhone|iPod/.test(navigator.userAgent), turn = screen.orientation && screen.orientation.type, up = turn ? turn.startsWith('portrait') : innerHeight > innerWidth;
+  const full = Math[up ? 'max' : 'min'](screen.width, screen.height), across = Math[up ? 'min' : 'max'](screen.width, screen.height), miss = full - document.documentElement.getBoundingClientRect().height;
+  if (!isApple || !installed() || (!phone && !st.getPropertyValue('--full') && (across !== innerWidth || miss < 1 || miss > 70)) || (!phone && (across !== innerWidth || full - innerHeight > 70))) { st.removeProperty('--full'); st.removeProperty('--gap'); return; }
   const probe = h('div', { style: 'position:fixed;top:0;bottom:0;width:0;visibility:hidden' }); document.body.append(probe); const got = probe.offsetHeight; probe.remove();
-  st.setProperty('--full', full + 'px'); st.setProperty('--gap', Math.max(0, full - got) + 'px');
+  st.setProperty('--full', full + 'px'); st.setProperty('--gap', Math.min(70, Math.max(0, full - got)) + 'px');
 }
 fillScreen(); addEventListener('resize', fillScreen); addEventListener('pageshow', fillScreen); [300, 1200].forEach(t => setTimeout(fillScreen, t));
 
