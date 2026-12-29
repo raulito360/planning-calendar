@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Planning Calendar",
+  "short_name": "Planning",
+  "description": "A shared family planning calendar that works offline.",
+  "lang": "en-AU",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#cd2e23",
+  "theme_color": "#cd2e23",
+  "icons": [
+    {"src": "icon.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [{"name": "Add an event or to-do", "short_name": "Add", "url": "./?add"}]
+}
