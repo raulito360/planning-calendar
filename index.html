@@ -304,6 +304,7 @@ dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 .chat { display: grid; gap: 14px; align-content: start; }
 .chat .me { justify-self: end; max-width: 85%; background: var(--soft); border-radius: 18px 18px 4px 18px; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat .wait { color: var(--dim); }
+.chat .ai { white-space: pre-line; overflow-wrap: anywhere; }
 .intro { display: grid; gap: 12px; justify-items: start; }
 .egs { display: flex; flex-wrap: wrap; gap: 8px; }
 .egs button { min-height: 40px; padding: 6px 14px; border-radius: 20px; background: var(--soft); }
@@ -1622,16 +1623,186 @@ function dropRecs(it, day, scope) {
   return [scope === 'this' ? { ...it, ex: [...(it.ex || []), toIso(day)] } : { ...it, rep: { ...it.rep, until: toIso(day - 1) } }];
 }
 
-/* The reader built into the app, for when Claude isn't connected. */
-function planHere(text) {
-  const bare = unwrap(text).s;
-  if (/\?\s*$/.test(text) && !/^\s*(?:can|could|would|will)\s+you\b/i.test(text) || /^(?:move|cancel|delete|remove|reschedule|swap|find (?:a|an|some|me|us|time)|fit|change .+ to|when|what|what['’]?s|who|how|which|where|is|are|am|does|do (?:i|we|you)|can|could)\b/i.test(bare)) return { reply: 'That one needs Claude, which isn’t connected yet. For now I can only add simple things, like “Swimming Tuesday 4pm”.', changes: [], need: true };
-  const changes = text.replace(/\b(dr|mr|mrs|ms|st)\.\s/gi, '$1 ').replace(/([a-z\d])[.!]\s+/gi, '$1\n').split(/\n+|;|,?\s+(?:and then|then|also)\s+/i).map(s => s.replace(/^[\s\-•*]+|[\s.!]+$/g, '')).filter(Boolean).map(s => {
-    const r = parseEntry(s, people(), today()), task = r.kind ? r.kind === 'task' : r.t == null && (r.date == null || /^(?:wash|do|mow|tidy|vacuum|pack|cook|water|iron|buy|pay|book|call|ring|email|fix|order|return|renew|clean|send|finish|get|pick up|remember|submit|post)\b/i.test(r.title) || /\bby\b/i.test(s));
-    const rep = r.rep && { every: { d: 'day', w: 'week', m: 'month', y: 'year' }[r.rep.f], interval: r.rep.n, weekdays: r.rep.by || [], nth: null, until: r.rep.until || null };
-    return { action: 'add', id: null, scope: 'all', occurrence: null, kind: task ? 'task' : 'event', title: r.title || (r.found ? 'New event' : s), date: r.date != null ? toIso(r.date) : r.t != null ? toIso(today()) : null, start: r.t != null ? hhmm(r.t) : null, minutes: r.dur || (task ? 30 : 60), days: r.days || 1, who: (r.who || []).map(id => person(id).name), place: r.place || '', notes: '', repeat: rep, reminder: r.t != null && /\bremind/i.test(s) ? 0 : null };
+/* ---------- The reader built into the app ----------
+   Works offline and for free when Claude isn't connected: adds, moves, cancels, ticks off, finds a gap and
+   answers simple questions. Like Claude, it only suggests; nothing is saved until someone says yes. */
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, 'half an': .5 };
+const AMT = '(half an|an?|one|two|three|four|five|six|\\d+(?:\\.\\d+)?)\\s*(minutes?|mins?|hours?|hrs?|days?|weeks?)';
+const amount = (n, u) => (NUM[n.toLowerCase()] || +n) * (/^m/i.test(u) ? 1 : /^h/i.test(u) ? 60 : /^d/i.test(u) ? 1440 : 10080);
+const STOP = new Set('a an the my our your his her their is are was be on at in to of for and with from this that next last event events appointment appointments thing things one session time please it s today tomorrow tonight week'.split(' '));
+const words = s => (s.toLowerCase().match(/[\p{L}\d]+/gu) || []).filter(w => !STOP.has(w));
+const alike = (a, b) => a === b || (Math.min(a.length, b.length) > 2 && (a.startsWith(b) || b.startsWith(a))) || (a.length > 4 && a.slice(0, -3) === b.slice(0, a.length - 3) && Math.abs(a.length - b.length) < 4);
+const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const lower1 = s => /^(?:Today|Tomorrow|Yesterday)/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+
+/* "next weekend", "this week" and so on, or one day. */
+function rangeOf(text) {
+  const t = today(), wk = weekStart(t), sat = t + ((6 - weekday(t) + 7) % 7); let r = null, rest = text;
+  const eat = (re, a, n) => { if (r || !re.test(rest)) return; rest = rest.replace(re, ' ').replace(/\s+/g, ' ').trim(); r = { a, n }; };
+  eat(/\b(?:on |for |in )?(?:the )?next weekend\b/i, (weekday(t) === 0 ? t - 1 : sat) + 7, 2);
+  if (weekday(t) === 0) eat(/\b(?:on |for |over )?(?:this |the )?weekend\b/i, t, 1); else eat(/\b(?:on |for |over )?(?:this |the )?weekend\b/i, sat, 2);
+  eat(/\b(?:for |in )?next week\b/i, wk + 7, 7); eat(/\b(?:for |in |during )?(?:the rest of )?(?:this|the) week\b/i, t, wk + 7 - t);
+  eat(/\b(?:in |over )?the next (?:few|couple of) days\b/i, t, 4);
+  const p = parts(t); eat(/\b(?:for |in )?this month\b/i, t, monthDays(p.y, p.m) - p.d + 1); eat(/\b(?:for |in )?next month\b/i, dayOf(p.y, p.m + 1, 1), monthDays(...(x => [x.y, x.m])(parts(dayOf(p.y, p.m + 1, 1)))));
+  return r && { ...r, rest };
+}
+
+/* The item someone most likely means, soonest first. */
+function findItem(text, day, span = 1, ref) {
+  if (/^(?:it|that|this|that one|this one|the last one)$/i.test(text.trim())) { const it = ref && live().find(i => i.id === ref); return it ? { it, occ: it.date ? it.rep ? nextStart(it, today()) : toDay(it.date) : null, more: 0 } : null; }
+  const t = today(), all = words(text), who = people().filter(p => all.includes(p.name.toLowerCase())), names = who.map(p => p.name.toLowerCase()), found = [];
+  for (const it of live()) {
+    const own = words(it.title + ' ' + it.place), q = all.filter(w => !names.includes(w) || own.includes(w)); if (!q.length) continue;
+    if (who.length && it.who.length && !who.some(p => it.who.includes(p.id) || own.includes(p.name.toLowerCase()))) continue;
+    const hit = q.filter(w => own.some(o => alike(o, w))).length; if (hit / q.length < .6) continue;
+    let occ = null, off = false;
+    if (it.date) { if (day != null) occ = starts(it, day, day + span - 1).find(d => d >= day) ?? null; if (occ == null) { off = day != null; occ = it.rep ? nextStart(it, t) : toDay(it.date); } if (occ == null || (occ + spanDays(it) - 1 < t && it.k !== 'task')) continue; }
+    if (it.k === 'task' && isDone(it, occ ?? 0)) continue;
+    found.push({ it, occ, off, score: hit / q.length + hit / Math.max(1, words(it.title).length) / 10 });
+  }
+  found.sort((a, b) => a.off - b.off || b.score - a.score || (a.occ ?? 1e9) - (b.occ ?? 1e9)); const f = found[0];
+  return f ? { ...f, more: found.filter(x => x !== f && x.off === f.off && x.score === f.score).length } : null;
+}
+/* Splits "swimming on Tuesday" into the thing and the day. */
+function target(text, ref) {
+  const all = /\b(?:all|every|each|always|whole series|forever|permanently)\b/i.test(text), later = /\bfrom now on\b/i.test(text);
+  let s = text.replace(/\b(?:all (?:of )?(?:the|my|our)?|every|each|always|the whole series(?: of)?|forever|permanently|from now on|instead|this time)\b/gi, ' ').replace(/['’]s\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const whole = findItem(s, null, 1, ref), r = rangeOf(s); if (r) return { ...(findItem(r.rest, r.a, r.n, ref) || { miss: r.rest }), scope: later ? 'later' : all ? 'all' : 'this' };
+  const p = parseEntry(s, [], today()), f = p.date != null && p.title ? findItem(p.title, p.date, 1, ref) : p.t != null && p.title ? findItem(p.title, null, 1, ref) : null;
+  return { ...(f || whole || { miss: p.title || s }), scope: later ? 'later' : all ? 'all' : 'this' };
+}
+const asChange = (it, occ, scope) => ({ action: 'update', id: it.id, scope: it.rep ? scope : 'all', occurrence: occ == null ? null : toIso(occ), kind: it.k, title: it.title, date: occ == null ? null : toIso(occ), start: it.t == null ? null : hhmm(it.t), minutes: it.dur, days: it.days || 1, who: whoOf(it).map(id => person(id).name), place: it.place || '', notes: '', repeat: it.rep ? { every: { d: 'day', w: 'week', m: 'month', y: 'year' }[it.rep.f], interval: it.rep.n || 1, weekdays: it.rep.by || [], nth: it.rep.pos || null, until: it.rep.until || null } : null, reminder: it.rem });
+const whenText = c => c.date ? lower1(relDay(toDay(c.date))) + (c.start ? ' at ' + fmtTime(fromHhmm(c.start)) : '') : 'any time';
+
+/* Applies "Friday at 5", "5pm" or "for 2 hours" to something that already has a day and time. */
+function reWhen(c, text) {
+  let s = text.trim().replace(/\s+(?:instead|please|this time)$/i, ''), base = c.date ? toDay(c.date) : today();
+  if (/^(?:to )?next week$/i.test(s)) return { ...c, date: toIso(base + 7) };
+  if (/^\d{1,2}(?:[:.]\d\d)?$/.test(s)) s = 'at ' + s;
+  const d = new RegExp('^(?:be |last |go )?(?:for )?' + AMT + '(?: long)?$', 'i').exec(s); if (d && /^[mh]/i.test(d[2])) return c.start ? { ...c, minutes: amount(d[1], d[2]) } : null;
+  const r = parseEntry(s, people(), today()); if (!r.found || (r.title && !/^(?:at|on|for|to)$/i.test(r.title))) return null;
+  if (r.date == null && r.t == null && !r.who && !r.place && !r.rep) return null;
+  const o = { ...c }; if (r.date != null) { o.date = toIso(r.date); if (r.days) o.days = r.days; } else if (!o.date) o.date = toIso(today());
+  if (r.t != null) { o.start = hhmm(r.t); if (r.dur) o.minutes = r.dur; else if (!c.start) o.minutes = 60; } if (r.who) o.who = r.who.map(id => person(id).name); if (r.place) o.place = r.place;
+  if (r.rep) { o.scope = 'all'; o.repeat = asChange({ ...blank({}), rep: r.rep }, null, 'all').repeat; }
+  else if (c.scope === 'all' && c.repeat && c.repeat.every === 'week' && r.date != null && c.repeat.weekdays.length < 2) o.repeat = { ...c.repeat, weekdays: [weekday(r.date)] };
+  return o;
+}
+const naked = t => { const x = t.replace(/^(?:an?|the|some)\s+/i, '').trim(); return x ? x[0].toUpperCase() + x.slice(1) : 'New event'; };
+const missing = m => ({ reply: 'I can’t find “' + m.trim().replace(/^(?:the|my|our|a|an)\s+/i, '') + '” coming up on the calendar.', changes: [] });
+const picked = f => f.more ? ' There’s more than one, so I picked the next.' : '';
+
+/* Move, cancel, tick off, rename, find a gap. null means it isn't one of those. */
+function doHere(s, ctx) {
+  let m; const one = f => ({ ref: f.it.id }), P = ctx.pending && ctx.pending.length === 1 && ctx.pending[0];
+  // putting right what was just suggested: "actually make it 5pm"
+  if (P && P.action !== 'delete' && (m = /^(?:(?:no|nah|nope|actually|sorry|wait|oops)[,\s]+)*(?:(?:make|change|move|set|put)\s+(?:it|that)\s+(?:to\s+|on\s+)?|(?:i\s+(?:meant|mean|said)|it['’]?s|instead)\s+|(?=(?:at|on|for|with)\s)|(?=\S))(.+)$/i.exec(s)) && (/^(?:no|nah|nope|actually|sorry|wait|oops)[,\s]/i.test(s) || /^(?:make|change|move|set|put|i|it|instead|at|on|for|with)\b/i.test(s))) { const c = reWhen(P, m[1]); if (c) return { reply: 'OK, ' + c.title + ', ' + whenText(c) + '.', changes: [c] }; }
+  if (P && (m = /^(?:(?:no|actually)[,\s]+)?call it\s+(.+)$/i.exec(s))) { const title = m[1][0].toUpperCase() + m[1].slice(1); return { reply: 'OK, “' + title + '”.', changes: [{ ...P, title }] }; }
+
+  if ((m = /^(.+?)\s+(?:is|are|was|got|has been|have been)\s+(?:cancell?ed|off|called off)$/i.exec(s))) s = 'cancel ' + m[1];
+  if ((m = /^(?:cancel|clear|delete|remove)\s+(?:everything|all|all events|my day|the day)(?:\s+(?:on|for))?\s+(.+)$/i.exec(s))) {
+    const r = rangeOf(m[1]) || (x => x.date != null && !x.title && { a: x.date, n: x.days || 1 })(parseEntry(m[1], [], today()));
+    if (r) { const l = occurrences(live(), r.a, r.a + r.n - 1).filter(o => o.day >= r.a && o.it.k === 'event'); return l.length ? { reply: 'That’s ' + l.length + (l.length === 1 ? ' event' : ' events') + ' to cancel. Untick any you want to keep.', changes: l.slice(0, 40).map(o => ({ ...asChange(o.it, o.day, 'this'), action: 'delete' })) } : { reply: 'There’s nothing on then to cancel.', changes: [] }; }
+  }
+  if ((m = /^(?:cancel|delete|remove|scrap|skip|get rid of|take off|no(?! school\b))\s+(.+?)(?:\s+(?:off|from)\s+(?:the|my|our)\s+calendar)?$/i.exec(s))) {
+    let list = [target(m[1], ctx.ref)]; if (list[0].miss && /\s+and\s+|,/.test(m[1])) list = m[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(x => target(x, ctx.ref));
+    const ok = list.filter(f => f.it); if (!ok.length) return /^no\b/i.test(s) || /\bby\b/i.test(s) ? null : missing(list[0].miss);
+    return { ...one(ok[0]), reply: 'Cancelling ' + listed(ok.map(f => f.it.title + (f.occ != null && f.scope !== 'all' ? ' ' + lower1(relDay(f.occ)) : ''))) + '.' + picked(ok[0]), changes: ok.map(f => ({ ...asChange(f.it, f.occ, f.scope), action: 'delete' })) };
+  }
+  if ((m = /^(?:mark|tick(?:\s+off)?|check(?:\s+off)?)\s+(.+?)(?:\s+(?:as\s+)?(?:done|finished|complete|off))?$/i.exec(s)) || (m = /^(?:i['’]?ve\s+|i\s+|we['’]?ve\s+)?(?:already\s+)?(?:done|did|finished)\s+(.+)$/i.exec(s)) || (m = /^(.+?)\s+(?:is|are)\s+(?:done|finished)$/i.exec(s)) || (m = /^(?:i|we)(?:['’]ve)?\s+(?:just\s+|already\s+)?(?:bought|paid|booked|called|rang|washed|cleaned|fixed|sent|returned|ordered|picked up|got|mowed|packed)\s+(.+)$/i.exec(s))) {
+    const f = target(m[1], ctx.ref), said = words(m[1]), loose = /^(?:i|we)(?:['’]ve)?\s+(?!(?:already\s+)?(?:done|did|finished))/i.test(s) && f.it && !words(f.it.title).slice(1).every(w => said.some(x => alike(w, x))); // “I bought a car” isn't “Book car rego”
+    if (f.it && f.it.k === 'task' && !loose) return { ...one(f), reply: 'Ticking off ' + f.it.title + '.', changes: [{ ...asChange(f.it, f.occ, 'this'), action: 'done' }] };
+    if (/^(?:mark|tick)/i.test(s)) return missing(f.miss || m[1]);
+  }
+  if ((m = new RegExp('^(?:move|push|shift|bring|pull|make|start)\\s+(.+?)\\s+(?:(back|forward|up|out)\\s+)?(?:by\\s+)?' + AMT + '(?:\\s+(later|earlier|back|forward))?$', 'i').exec(s)) && (m[2] || m[5])) {
+    const f = target(m[1], ctx.ref); if (!f.it) return missing(f.miss); const c = asChange(f.it, f.occ, f.scope), by = amount(m[3], m[4]) * (/^(?:earlier|forward|up)$/i.test(m[5] || m[2]) ? -1 : 1);
+    if (c.date) { if (by % 1440 === 0) c.date = toIso(toDay(c.date) + by / 1440); else if (c.start) { const x = fromHhmm(c.start) + by; c.date = toIso(toDay(c.date) + Math.floor(x / 1440)); c.start = hhmm(((x % 1440) + 1440) % 1440); } return { ...one(f), reply: 'Moving ' + c.title + ' to ' + whenText(c) + '.' + picked(f), changes: [c] }; }
+  }
+  if ((m = /^(?:move|reschedule|shift|push|change|bring|switch|put)\s+(.+)$/i.exec(s))) {
+    const on = /\s+from now on\b/i, keep = on.test(m[1]) ? ' from now on' : ''; m[1] = m[1].replace(on, ''); const cut = [...m[1].matchAll(/\s+(?:to|until|till|for|on|at)\s+/gi)].reverse(); let lost = null;
+    for (const c of [...cut].reverse()) { // the earliest split that makes sense keeps "Friday at 5" together
+      const f = target(m[1].slice(0, c.index) + keep, ctx.ref), y = m[1].slice(c.index + c[0].length), lead = c[0].trim().toLowerCase(); if (!f.it) { if (reWhen({ date: null, start: null, repeat: null }, y) && lead === 'to') lost = lost || f.miss; continue; }
+      const n = reWhen(asChange(f.it, f.occ, f.scope), (lead === 'to' ? '' : lead + ' ') + y); if (n) return { ...one(f), reply: 'Moving ' + n.title + ' to ' + whenText(n) + '.' + picked(f), changes: [n] };
+    }
+    if (lost && /^(?:move|reschedule|change|switch)\b/i.test(s)) return missing(lost);
+  }
+  if ((m = /^make\s+(it|that)\s+(.+)$/i.exec(s)) && ctx.ref) { const f = findItem('it', null, 1, ctx.ref), n = f && reWhen(asChange(f.it, f.occ, 'this'), m[2]); if (n) return { ...one(f), reply: 'Changing ' + n.title + ' to ' + whenText(n) + '.', changes: [n] }; }
+  if (/^(?:make|move|change)\s+(?:it|that)\b/i.test(s) && (P || ctx.ref)) return { reply: 'I didn’t catch the new day or time. Try “make it 5pm” or “move it to Friday”.', changes: [] };
+  if ((m = /^rename\s+(.+?)\s+(?:to|as)\s+(.+)$/i.exec(s))) { const f = target(m[1], ctx.ref); if (!f.it) return missing(f.miss); const title = m[2][0].toUpperCase() + m[2].slice(1); return { ...one(f), reply: 'Renaming ' + f.it.title + ' to ' + title + '.', changes: [{ ...asChange(f.it, f.occ, 'all'), title }] }; }
+  if ((m = /^add\s+(.+?)\s+to\s+(.+)$/i.exec(s))) { const who = m[1].split(/\s*,\s*|\s+and\s+/i).map(n => people().find(p => p.name.toLowerCase() === n.toLowerCase())); if (who.every(Boolean)) { const f = target(m[2], ctx.ref); if (f.it) { const c = asChange(f.it, f.occ, 'all'); c.who = [...new Set([...c.who, ...who.map(p => p.name)])]; return { ...one(f), reply: 'Adding ' + listed(who.map(p => p.name)) + ' to ' + c.title + '.', changes: [c] }; } } }
+  if ((m = new RegExp('^(?:find|make|book|schedule|fit|squeeze)\\s+(?:in\\s+)?(?:me\\s+|us\\s+)?(?:some\\s+time|a\\s+time|time|a\\s+slot|a\\s+gap|' + AMT + ')\\s+(?:for|to)\\s+(.+)$', 'i').exec(s))) return gapHere(m[3], m[1] ? amount(m[1], m[2]) : null);
+  if ((m = /^(?:fit|squeeze)\s+(?:in\s+)?(.+?)(?:\s+in\b)?((?:\s+(?:this|next|on|tomorrow|today|some\s?time)\b.*)?)$/i.exec(s))) return gapHere(m[1] + m[2], null);
+  return null;
+}
+const HOURS = [[/\bbreakfast\b/i, 420, 570], [/\bbrunch\b/i, 600, 720], [/\blunch\b/i, 690, 840], [/\b(?:dinner|tea)\b/i, 1050, 1230], [/\bmorning\b/i, 480, 720], [/\b(?:afternoon|arvo)\b/i, 720, 1020], [/\b(?:evening|night|tonight)\b/i, 1020, 1260]];
+const hoursOf = s => { const x = HOURS.find(r => r[0].test(s)); return x ? x.slice(1) : null; };
+function gapHere(text, dur) {
+  const r = rangeOf(text), p = parseEntry((r ? r.rest : text).replace(/\bsome\s?time\b|\b(?:in the |this )?(?:morning|afternoon|arvo|evening)\b/gi, ' ').replace(/\s+/g, ' '), people(), today()), hrs = hoursOf(text) || [540, 1200], title = naked((p.title || '').replace(/\s+(?:this|next)$/i, '')), who = p.who || [];
+  dur = dur || p.dur || 60; const slot = findTimes(live(), who, { start: r ? r.a : p.date ?? today(), days: r ? r.n : p.date != null ? p.days || 1 : 14, dur, from: hrs[0], to: Math.max(hrs[1], hrs[0] + dur) })[0];
+  if (!slot) return { reply: 'I can’t find a free gap that long then. Try another day or a shorter time.', changes: [] };
+  const c = { action: 'add', id: null, scope: 'all', occurrence: null, kind: 'event', title, date: toIso(slot.day), start: hhmm(Math.ceil(slot.gaps[0][0] / 15) * 15), minutes: dur, days: 1, who: who.map(id => person(id).name), place: p.place || '', notes: '', repeat: null, reminder: null };
+  return { reply: (who.length ? listed(c.who) + (who.length > 1 ? ' are' : ' is') : 'Everyone’s') + ' free ' + whenText(c) + ', so I’d put ' + title + ' then.', changes: [c] };
+}
+
+/* Simple questions about what's on. null means it needs Claude. */
+function tellHere(s, ctx) {
+  const q = s.replace(/[?!.\s]+$/, '').trim(), t = today(); let m;
+  const who = people().filter(p => new RegExp('(?:^|[^\\p{L}])' + reEsc(p.name) + '(?![\\p{L}])', 'iu').test(q)), ids = who.map(p => p.id), mine = it => !ids.length || !whoOf(it).length || whoOf(it).some(id => ids.includes(id));
+  const r = rangeOf(q), p = r ? { ...parseEntry(r.rest, [], t), date: null } : parseEntry(q, [], t), span = r || (p.date != null ? { a: p.date, n: p.days || 1 } : null), part = hoursOf(q);
+  const line = o => (o.it.t != null ? fmtTime(o.it.t) + ' ' : '') + o.it.title + (whoOf(o.it).length && !ids.length && people().length > 1 ? ' (' + names(o.it) + ')' : '');
+  if (/\b(?:free|available|busy)\b/i.test(q)) {
+    const them = who.length ? listed(who.map(p => p.name)) + (who.length > 1 ? ' are' : ' is') : 'Everyone’s';
+    if (p.t != null && !p.guess) { const d = span ? span.a : t, hit = clashes(live(), { who: ids, t: p.t, dur: p.dur || 60 }, d); return { reply: hit.length ? 'Not free ' + lower1(relDay(d)) + ' at ' + fmtTime(p.t) + ': ' + listed(hit.slice(0, 3).map(o => o.it.title + ' (' + names(o.it) + ', ' + fmtRange(o.it.t, o.it.dur) + ')')) + '.' : them + ' free ' + lower1(relDay(d)) + ' at ' + fmtTime(p.t) + '.' }; }
+    const h = part || [prefs.find.from, prefs.find.to], sl = findTimes(live(), ids, { start: span ? span.a : t, days: span ? span.n : 7, dur: p.dur || 60, from: h[0], to: h[1] });
+    return { reply: sl.length ? them + ' free:\n' + sl.slice(0, 4).map(x => relDay(x.day) + ' ' + listed(x.gaps.slice(0, 3).map(g => fmtRange(g[0], g[1] - g[0])))).join('\n') : 'No free gap of ' + (p.dur || 60) + ' minutes then.' };
+  }
+  if ((m = /^(?:when(?:['’]?s|\s+(?:is|are|do\s+(?:i|we)\s+have|does\s+\S+\s+have))?|what\s+(?:time|day|date)(?:['’]?s|\s+(?:is|are|do\s+(?:i|we)\s+have|does\s+\S+\s+have)))\s+(.+?)(?:\s+(?:on|at|start|again|due))?$/i.exec(q))) {
+    const f = findItem(m[1].replace(/['’]s\b/g, ''), span && span.a, span ? span.n : 1, ctx.ref); if (!f) return missing(m[1].replace(/^(?:the|my|our)\s+/i, ''));
+    return { ref: f.it.id, reply: f.it.title + ' is ' + (f.occ == null ? 'on the to-do list with no date' : lower1(relDay(f.occ)) + (f.it.t != null ? ', ' + fmtRange(f.it.t, f.it.dur) : '')) + (f.it.rep ? '. It repeats ' + repText(f.it).replace(/^E/, 'e') : '') + (f.it.place ? ', at ' + f.it.place : '') + '.' };
+  }
+  if (/\b(?:to-?dos?|tasks?|jobs|chores)\b|\bneed\s+to\s+do\b|\bto\s+do\b/i.test(q) && !p.t) {
+    const l = live().filter(i => i.k === 'task' && mine(i)).map(i => ({ it: i, day: i.date ? i.rep ? nextStart(i, t) : toDay(i.date) : null })).filter(o => !(o.it.date && o.day == null) && !isDone(o.it, o.day ?? 0) && (!span || (o.day != null && o.day < span.a + span.n))).sort((a, b) => (a.day ?? 1e9) - (b.day ?? 1e9));
+    return { reply: l.length ? 'To do:\n' + l.slice(0, 8).map(o => o.it.title + (o.day != null ? ', ' + (o.day < t ? 'overdue' : lower1(relDay(o.day))) : '')).join('\n') + (l.length > 8 ? '\nand ' + (l.length - 8) + ' more' : '') : 'Nothing left to do.' };
+  }
+  if (/^(?:whats?|do|does|is|are|have|has|anything|show|list|tell|read|how|any)\b/i.test(q) && /\b(?:on|have|has|got|happening|planned|plans|schedule|scheduled|calendar|anything|doing|agenda|coming up|look like)\b/i.test(q) && (span || /\b(?:coming up|calendar|schedule|agenda|plans|on|anything|now)\b/i.test(q))) {
+    const thing = q.replace(/^(?:do|does|have|has|is|are)\s+(?:(?:i|we|there|\S+)\s+)?(?:have\s+|got\s+)?/i, ''), known = /^(?:do|does|have|has|is)\b/i.test(q) && !/\b(?:anything|much|plans|any)\b/i.test(q) && findItem(p.title ? thing.replace(/\b(?:on|this|next)\b.*$/i, '') : '', span && span.a, span ? span.n : 1);
+    const a = span || (/\bcoming up\b/i.test(q) ? { a: t, n: 7 } : { a: t, n: 1 }), days = []; if (known && !known.off) return { ref: known.it.id, reply: 'Yes, ' + known.it.title + ' is ' + lower1(relDay(known.occ)) + (known.it.t != null ? ', ' + fmtRange(known.it.t, known.it.dur) : '') + '.' };
+    let left = 14; for (let d = a.a; d < a.a + a.n && left > 0; d++) { const l = occurrences(live(), d, d).filter(o => (o.day === d || o.it.t == null) && mine(o.it) && !(o.it.k === 'task' && isDone(o.it, o.day)) && (!part || o.it.t == null || (o.it.t >= part[0] - 60 && o.it.t < part[1]))); if (l.length) { days.push([d, l.slice(0, left)]); left -= l.length; } }
+    const name = a.n === 1 ? lower1(relDay(a.a)) : r ? (/next weekend/i.test(q) ? 'next weekend' : /weekend/i.test(q) ? 'this weekend' : /next week/i.test(q) ? 'next week' : /next month/i.test(q) ? 'next month' : /month/i.test(q) ? 'this month' : 'then') : 'in the next week';
+    return { reply: !days.length ? 'Nothing on ' + name + (ids.length ? ' for ' + listed(who.map(p => p.name)) : '') + '.' : days.map(([d, l]) => relDay(d) + ': ' + l.map(line).join(', ')).join('\n') + (left <= 0 ? '\nThere’s more after that.' : '') };
+  }
+  return null;
+}
+
+/* One line can hold several things: "swimming Tuesday 4pm and dentist Friday 10am". */
+function splitAdds(s) {
+  const bits = s.split(/(\s*,\s+(?:and\s+)?|\s+and\s+|\s+&\s+|\s+plus\s+)/i), out = [], full = x => { const r = parseEntry(x, people(), today()); return !!r.title && !(r.title.toLowerCase() in { due: 1 }) && (r.t != null || r.date != null); };
+  let cur = bits[0]; for (let i = 1; i < bits.length; i += 2) { if (full(cur) && (full(bits[i + 1]) || full(bits.slice(i + 1).join('')))) { out.push(cur); cur = bits[i + 1]; } else cur += bits[i] + bits[i + 1]; } out.push(cur); return out;
+}
+function addHere(clause) {
+  const jot = /^(?:please\s+)?(?:put|add)\s+(.+?)\s+(?:on|to)\s+(?:the|my|our)\s+(?:shopping\s+|to-?do\s+)?list$/i.exec(clause); if (jot) return jot[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).filter(Boolean).map(x => ({ ...asChange(blank({ k: 'task', title: x[0].toUpperCase() + x.slice(1) }), null, 'all'), action: 'add', id: null }));
+  let rem = null; const s0 = clause.replace(new RegExp('[,\\s]*(?:and\\s+)?(?:please\\s+)?(?:remind\\s+(?:me|us)|with\\s+a\\s+reminder|reminder)\\s+' + AMT + '\\s+(?:before(?:hand)?|earlier|prior|ahead)\\b', 'i'), (_, n, u) => { rem = amount(n, u); return ''; }).trim() || clause;
+  const got = splitAdds(s0).map(s => ({ s, r: parseEntry(s, people(), today()) })), dates = got.map(g => g.r.date);
+  return got.map(({ s, r }, i) => {
+    const verb = /^(?:wash|do|mow|tidy|vacuum|pack|cook|water|iron|buy|pay|book|call|ring|email|text|fix|order|return|renew|clean|send|finish|get|pick up|put|take|drop off|remember|submit|post|sign|print|check|change|organi[sz]e)\b/i.test(r.title), task = r.kind ? r.kind === 'task' : (r.t == null || r.guess) && ((r.date == null && r.t == null) || verb || /\bby\b/i.test(s));
+    const day = r.date ?? (r.t != null ? dates.slice(0, i).reverse().find(d => d != null) ?? dates.slice(i + 1).find(d => d != null) ?? (r.t <= nowMin() && !r.rep ? today() + 1 : today()) : null);
+    return { ...asChange({ ...blank({ k: task ? 'task' : 'event', title: r.title || (r.found ? 'New event' : s), t: r.t, dur: r.dur || (task ? 30 : 60), days: r.days || 1, who: r.who || [], place: r.place || '', rep: r.rep, rem: rem ?? (r.t != null && /\bremind/i.test(clause) ? 0 : null) }) }, day, 'all'), action: 'add', id: null, occurrence: null, scope: 'all' };
   });
-  return { reply: changes.length === 1 ? 'Does this look right?' : 'I found ' + changes.length + ' things. Do they look right?', changes };
+}
+function planHere(text, ctx = {}) {
+  const need = { reply: 'That one needs Claude, which isn’t connected yet. Without it I can add, move and cancel things, find a free time, and tell you what’s on.', changes: [], need: true };
+  const tidy = text.replace(/\b(dr|mr|mrs|ms|st)\.\s/gi, '$1 ').replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/([a-z\d])[.!]\s+/gi, '$1\n').replace(/([?])\s+/g, '$1\n');
+  const out = { changes: [], replies: [], ref: null }; let c = { ...ctx }, added = 0;
+  for (const raw of tidy.split(/\n+|;|,?\s+(?:and then|then|also)\s+/i)) {
+    const s = raw.replace(/^[\s\-•*]+|[\s.!]+$/g, ''); if (!s) continue; const bare = unwrap(s).s, plain = bare.replace(/\?+$/, '');
+    const did = doHere(plain, c) || (/\bfor\s+me$/i.test(plain) && doHere(plain.replace(/\s+for\s+me$/i, ''), c));
+    if (did) { out.changes.push(...did.changes); out.replies.push(did.reply); if (did.ref) c.ref = out.ref = did.ref; continue; }
+    const ask = /\?$/.test(s) && !/^\s*(?:can|could|would|will)\s+you\b/i.test(s) || /^(?:when|what|what['’]?s|who|how|which|where|why|is|are|am|does|do (?:i|we|you)|have (?:i|we)|can|could|should|whats|whens|anything|show me|tell me|list|read)\b/i.test(bare);
+    if (ask) { const a = tellHere(bare, c); if (!a) return need; out.replies.push(a.reply); if (a.ref) c.ref = out.ref = a.ref; continue; }
+    const l = addHere(s); out.changes.push(...l); added += l.length; c.pending = null;
+  }
+  const adds = out.changes.filter(x => x.action === 'add'); if (added === 1) out.replies.push((adds[adds.length - 1].kind === 'task' ? 'To-do: ' : 'Adding ') + adds[adds.length - 1].title + (adds[adds.length - 1].date ? ', ' + whenText(adds[adds.length - 1]) : '') + '.'); else if (added) out.replies.push('I found ' + added + ' things. Do they look right?');
+  return { reply: out.replies.join('\n'), changes: out.changes, ref: out.ref };
 }
 
 const ai = {
@@ -1686,7 +1857,7 @@ const voice = {
 };
 
 function planner(talk) {
-  const chat = { log: [], ctx: null }, log = h('div', { class: 'chat', 'aria-live': 'polite' }); let busy = null, pending = null, hands = false, open = true;
+  const chat = { log: [], ctx: null }, log = h('div', { class: 'chat', 'aria-live': 'polite' }); let busy = null, pending = null, hands = false, open = true; const here = { ref: null, pending: null }; // what “it” means
   const box = h('textarea', { id: 'plan-text', rows: 1, 'aria-label': 'What’s on?', placeholder: 'Type or talk…', maxLength: 6000, enterKeyHint: 'send', oninput: () => grow(), onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); hands = false; send(); } } });
   const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(150, box.scrollHeight + 3) + 'px'; };
   const mic = h('button', { class: 'round', 'aria-label': 'Talk', onclick: () => { if (hands) { if (voice.rec && box.value.trim()) voice.finish(); else quiet(); } else begin(); } }, icon('mic')), go = h('button', { class: 'round go2', 'aria-label': 'Send', onclick: () => { hands = false; voice.stop(); send(); } }, icon('send'));
@@ -1718,10 +1889,10 @@ function planner(talk) {
   }
   async function think(text) {
     let v; const wait = ai.key && say('Working it out…', 'ai wait'); go.disabled = true; busy = new AbortController();
-    try { v = ai.key ? await ai.ask(chat, text, busy.signal) : planHere(text); } catch (e) { if (!open) return; if (wait) wait.remove(); busy = null; go.disabled = false; add(h('p', { class: 'warn' }, ai.why(e))); box.value = text; grow(); return quiet(); }
+    try { v = ai.key ? await ai.ask(chat, text, busy.signal) : planHere(text, here); } catch (e) { if (!open) return; if (wait) wait.remove(); busy = null; go.disabled = false; add(h('p', { class: 'warn' }, ai.why(e))); box.value = text; grow(); return quiet(); }
     if (!open) return; if (wait) wait.remove(); busy = null; go.disabled = false; say(v.reply);
     if (v.need) add(h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
-    const plan = planChanges(v.changes); if (pending) { pending = null; log.querySelectorAll('.prop .btn').forEach(b => { b.disabled = true; }); }
+    const plan = planChanges(v.changes); here.ref = v.ref || here.ref; if (plan.rows.length) here.pending = v.changes; if (pending && (plan.rows.length || ai.key)) { pending = null; log.querySelectorAll('.prop .btn').forEach(b => { b.disabled = true; }); }
     if (plan.rows.length) offer(v.changes, plan); answer(v.reply + (plan.rows.length && !/\?\s*$/.test(v.reply) ? ' Shall I save that?' : ''));
   }
   function offer(changes, plan) {
@@ -1732,13 +1903,13 @@ function planner(talk) {
         r.hit.length > 0 && h('em', { class: 'late' }, clashText(r.hit)), r.unknown.length > 0 && h('em', { class: 'late' }, r.unknown.join(', ') + (r.unknown.length > 1 ? ' aren’t' : ' isn’t') + ' in Family members')));
     }), btn); label(); add(card);
     const save = () => {
-      const p = planChanges(good.filter((_, i) => !off.has(i))); if (!p.recs.length) return; pending = null; card.querySelectorAll('input, .btn').forEach(x => { x.disabled = true; }); btn.textContent = 'Saved';
+      const p = planChanges(good.filter((_, i) => !off.has(i))); if (!p.recs.length) return; pending = here.pending = null; here.ref = p.recs[p.recs.length - 1].id; card.querySelectorAll('input, .btn').forEach(x => { x.disabled = true; }); btn.textContent = 'Saved';
       const f = p.rows.find(r => r.show.date && r.c.action !== 'delete'); if (f && prefs.view !== 'todo') sel = toDay(f.show.date); commit(p.recs.map(r => ['items', r]), p.rows.length === 1 ? 'Saved' : 'Saved ' + p.rows.length + ' changes'); if (hands) { say('Saved. Anything else?'); answer('Saved. Anything else?'); }
     };
     pending = save;
   }
-  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Claude isn’t connected yet, so keep it simple: one thing per line. You check it before anything is saved.'),
-    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a family lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm', 'Dentist Friday 10:30am', 'Buy school shoes by Friday']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
+  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Tell me what’s on, or ask me to move, cancel or find a time for something. You check it before anything is saved.'),
+    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a family lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
     !ai.key && h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
   log.append(intro);
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
@@ -1751,7 +1922,7 @@ function connect() {
   const key = h('input', { type: 'password', id: 'ai-key', placeholder: 'sk-ant-…', 'aria-label': 'Claude key', autocomplete: 'off' }), msg = h('p', { class: 'warn', hidden: true, role: 'alert' });
   const d = sheet('Connect Claude', ai.key ? [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'When you send something, your words, the names in your family, and upcoming events with their places go to Claude. Notes on events don’t.'),
     h('button', { class: 'btn alt', onclick: () => { store.del('aikey'); d.close(); toast('Claude disconnected'); } }, 'Disconnect Claude')] :
-    [h('p', {}, 'With Claude you can write a whole messy list, move and cancel things, and ask questions about your calendar.'),
+    [h('p', {}, 'The app already handles everyday requests by itself. Claude understands anything you write, like a long messy message or several changes at once.'),
       h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
         h('li', {}, h('span', {}, h('b', {}, 'Get a key. '), 'It comes from the Claude Console, which is paid separately from a Claude subscription, usually a few cents a message. Set a low monthly spending limit there.'), h('a', { class: 'btn alt', href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, 'Open the Claude Console')),
         h('li', {}, h('span', {}, h('b', {}, 'Paste it here. '), 'It’s kept on this device only. It isn’t in family invites or backups.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const k = key.value.trim(); if (!/^sk-ant-[\w-]{10,}$/.test(k)) { msg.hidden = false; msg.textContent = 'That doesn’t look like a key. It starts with sk-ant-.'; return; } msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Checking…', async () => { try { await ai.test(k); if (!store.set('aikey', k)) throw Object.assign(new Error('This browser isn’t letting the key save.'), { plain: true }); d.close(); toast('Claude is connected'); planner(); } catch (x) { msg.hidden = false; msg.textContent = ai.why(x); } }); } }, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))),
