@@ -54,6 +54,9 @@
 :root[data-color=charcoal] { --red: #3b3533; --red-deep: #231f1e; --redtext: #3b3533; }
 :root[data-color=charcoal][data-theme=dark] { --red: #4a4340; --red-deep: #332e2b; --redtext: #d9cfcb; }
 * { box-sizing: border-box; min-width: 0; }
+/* An installed iPhone app: fillScreen() gives both screen sizes, and the page's own shape picks one, so turning the phone can't leave the wrong one behind. */
+@media (orientation: portrait) { :root { --full: var(--tall); } }
+@media (orientation: landscape) { :root { --full: var(--flat); } }
 html, body { height: var(--full, 100%); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); overflow: hidden; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: inherit; }
@@ -1025,14 +1028,24 @@ const inPerth = (() => { try { return Intl.DateTimeFormat().resolvedOptions().ti
    can change a moment later without the layout following. An iPhone app always has the whole screen, so use the
    screen's own size there and never go back. An iPad can be in a smaller window, so only top up a small gap.
    --gap is how far fixed things need to move down. */
+const upright = matchMedia('(orientation: portrait)'), fixedBox = h('div', { style: 'position:fixed;top:0;bottom:0;width:0;visibility:hidden', 'aria-hidden': 'true' });
 function fillScreen() {
-  const st = document.documentElement.style, phone = /iPhone|iPod/.test(navigator.userAgent), turn = screen.orientation && screen.orientation.type, up = turn ? turn.startsWith('portrait') : innerHeight > innerWidth;
-  const full = Math[up ? 'max' : 'min'](screen.width, screen.height), across = Math[up ? 'min' : 'max'](screen.width, screen.height), miss = full - document.documentElement.getBoundingClientRect().height;
-  if (!isApple || !installed() || (!phone && !st.getPropertyValue('--full') && (across !== innerWidth || miss < 1 || miss > 70)) || (!phone && (across !== innerWidth || full - innerHeight > 70))) { st.removeProperty('--full'); st.removeProperty('--gap'); return; }
-  const probe = h('div', { style: 'position:fixed;top:0;bottom:0;width:0;visibility:hidden' }); document.body.append(probe); const got = probe.offsetHeight; probe.remove();
-  st.setProperty('--full', full + 'px'); st.setProperty('--gap', Math.min(70, Math.max(0, full - got)) + 'px');
+  const st = document.documentElement.style, long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height), full = upright.matches ? long : short, across = upright.matches ? short : long;
+  const off = () => { st.removeProperty('--full'); st.removeProperty('--gap'); };
+  if (!isApple || !installed()) return off();
+  if (/iPhone|iPod/.test(navigator.userAgent)) { st.setProperty('--tall', long + 'px'); st.setProperty('--flat', short + 'px'); }
+  else {
+    const miss = full - document.documentElement.getBoundingClientRect().height;
+    if (across !== innerWidth || full - innerHeight > 70 || (!st.getPropertyValue('--full') && (miss < 1 || miss > 70))) return off();
+    st.setProperty('--full', full + 'px');
+  }
+  st.setProperty('--gap', Math.min(70, Math.max(0, full - fixedBox.offsetHeight)) + 'px');
 }
-fillScreen(); addEventListener('resize', fillScreen); addEventListener('resize', () => fitNames()); addEventListener('pageshow', fillScreen); [300, 1200].forEach(t => setTimeout(fillScreen, t));
+/* iOS can say "resized" before its numbers are right, so look again when the page really changes, and a little later. */
+const refill = () => { fillScreen(); [300, 1200].forEach(t => setTimeout(fillScreen, t)); };
+document.body.append(fixedBox); refill(); ['resize', 'pageshow', 'orientationchange'].forEach(k => addEventListener(k, refill)); upright.addEventListener && upright.addEventListener('change', refill);
+if (window.ResizeObserver) new ResizeObserver(fillScreen).observe(fixedBox);
+addEventListener('resize', () => fitNames());
 
 /* ---------- Data on this device ---------- */
 let db = cleanDb(store.get('db', { people: [], items: [] })); db.items = mergeList('items', db.items, asPrivate(store.get('mine', [])));
