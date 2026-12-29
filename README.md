@@ -17,6 +17,10 @@ Use the bar at the bottom, or its microphone. You check every suggestion before 
 
 Without a Claude key, it reads one plain sentence per line and nothing is sent to Claude. With one (Menu, then "Connect Claude"), it can take a messy list, move or cancel things, find a time and answer questions. The key comes from the Claude Console, is billed there, and stays on that device. Your words, family names, and events with their places are sent to Claude; notes on events are not. Speech may be turned into text by the browser's maker, such as Apple or Google.
 
+## Reminders
+
+Menu, then "Reminders", sends real notifications to an iPhone (iOS 16.4 or later, from the home-screen icon), Android or a computer, even when the app is closed. It needs the free sender in `push/` set up once. Turn reminders on once on each device. With family sharing on, an event added on one device reminds the others too.
+
 ## Where the events are kept
 
 Not in this repository. Events stay on each device. If you turn on sharing (Menu, then "Share with family"), they are also kept in a separate **private** repository, `family-calendar-data`, which the app walks you through making.
@@ -29,5 +33,6 @@ Never put a Claude key, the family key, an invite link, or a calendar backup in 
 - `sw.js`: opens the app offline and picks up new versions.
 - `manifest.json`, `icon.png`, `icons/`: the home-screen name and icon.
 - `fonts/`: Gabarito and Atkinson Hyperlegible Next.
+- `push/`: the Cloudflare Worker that sends reminders. It can't read them.
 - `vendor/`: the official Anthropic JavaScript SDK 1.25.0, bundled with esbuild and loaded only when Claude is used.
 - `licenses/`: licences for the fonts and the SDK.

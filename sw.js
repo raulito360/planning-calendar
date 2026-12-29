@@ -32,6 +32,11 @@ self.addEventListener('fetch', e => {
   })());
 });
 
+// A reminder from push/worker.js. Phones insist that something is shown every time.
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json(); } catch (x) { }
+  e.waitUntil(self.registration.showNotification(d.title || 'Planning Calendar', { body: d.body || 'Something is coming up.', icon: 'icons/icon-512.png', tag: d.tag }));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(ws => ws.length ? ws[0].focus() : self.clients.openWindow('./')));
