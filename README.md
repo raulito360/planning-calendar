@@ -27,6 +27,12 @@ Not in this repository. Events stay on each device. If you turn on sharing (Menu
 
 Never put a Claude key, the family key, an invite link, or a calendar backup in this repository. An invite contains the key, so anyone who has one can read and change the calendar.
 
+An event marked **Private** never joins the shared calendar. It stays on the device it was made on, so it's lost if the app is deleted there without a backup.
+
+Birthdays can be added from an exported contacts file (`.vcf`). The file is read on the device and only the names and birthdays you tick are kept.
+
+If you choose a town for the forecast, the app asks [Open-Meteo.com](https://open-meteo.com) (weather data CC BY 4.0) for that rough spot. It never sees who you are or what's on.
+
 ## Files
 
 - `index.html`: the whole app. There is no build step.
@@ -34,6 +40,7 @@ Never put a Claude key, the family key, an invite link, or a calendar backup in 
 - `manifest.json`, `icon.png`, `icons/`: the home-screen name and icon.
 - `fonts/`: Gabarito and Atkinson Hyperlegible Next.
 - `wrangler.jsonc`: lets Cloudflare set up that sender straight from this repository.
+- `weather.js`: fetches the one-line forecast for the briefs.
 - `push/`: the Cloudflare Worker that sends reminders. It can't read them.
 - `vendor/`: the official Anthropic JavaScript SDK 1.25.0, bundled with esbuild and loaded only when Claude is used.
 - `licenses/`: licences for the fonts and the SDK.

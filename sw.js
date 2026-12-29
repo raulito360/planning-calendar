@@ -1,7 +1,8 @@
 // Opens the calendar offline: answers from the saved copy and refreshes it in the background.
 // Only this app's own files are saved. Calendar data and GitHub requests never pass through here.
+importScripts('weather.js');
 const CACHE = 'planning-calendar';
-const FILES = ['./', 'manifest.json', 'fonts/gabarito.woff2', 'fonts/atkinson.woff2', 'icon.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'weather.js', 'manifest.json', 'fonts/gabarito.woff2', 'fonts/atkinson.woff2', 'icon.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png'];
 const URLS = FILES.map(f => new URL(f, self.registration.scope).href), HOME = URLS[0];
 
 self.addEventListener('install', e => e.waitUntil(
@@ -33,9 +34,16 @@ self.addEventListener('fetch', e => {
 });
 
 // A reminder from push/worker.js. Phones insist that something is shown every time.
+// A brief says which day it's about, so the forecast can be fetched fresh as it arrives.
+async function weather(day) {
+  try { const r = await (await caches.open('planning-weather')).match(new URL('weather-place', self.registration.scope).href); return r ? await forecast(await r.json(), day) : ''; } catch (x) { return ''; }
+}
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch (x) { }
-  e.waitUntil(self.registration.showNotification(d.title || 'Planning Calendar', { body: d.body || 'Something is coming up.', icon: 'icons/icon-512.png', tag: d.tag }));
+  e.waitUntil((async () => {
+    const sky = /^\d{4}-\d\d-\d\d$/.test(d.on) ? await weather(d.on) : '';
+    await self.registration.showNotification(d.title || 'Planning Calendar', { body: [sky, d.body || 'Something is coming up.'].filter(Boolean).join('\n'), icon: 'icons/icon-512.png', tag: d.tag });
+  })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
