@@ -2005,9 +2005,10 @@ const ai = {
 };
 
 /* Listening and speaking use the phone's own speech features. On an iPhone, speaking makes the next listen hang
-   with no error (webkit.org/b/321436), so there the replies are only shown. Listening can still hang, so it's timed. */
+   with no error (webkit.org/b/321436), so there the replies are only shown. Listening can still hang, so it's timed.
+   keys: from the home screen an iPhone listens but never hands over the words, so use the keyboard's own dictation. */
 const voice = {
-  stuck: false, mute: isApple, rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
+  stuck: false, mute: isApple, keys: isApple && installed(), rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
   unlock() { if (this.mute) return; try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { } },
   say(text, then) {
     if (!('speechSynthesis' in window)) return then(); let gone = false; const end = () => { if (!gone) { gone = true; clearTimeout(t); then(); } }, t = setTimeout(end, 2500 + text.length * 95);
@@ -2036,7 +2037,7 @@ function planner(talk) {
   const say = (t, cls = 'ai') => add(h('p', { class: cls }, t));
   const quiet = () => { hands = false; voice.stop(); status(); };
   function begin() {
-    if (!voice.Rec || voice.stuck) { voice.stuck = false; box.focus(); return status('Tap the microphone on your keyboard and talk. Then tap send.'); } // after one hang, go straight to the keyboard, which always works
+    if (!voice.Rec || voice.stuck || voice.keys) { voice.stuck = false; box.focus(); return status('Tap the microphone on your keyboard and talk. Then tap send.'); } // after one hang, go straight to the keyboard, which always works
     voice.unlock(); hands = true; hear();
   }
   function hear() {
