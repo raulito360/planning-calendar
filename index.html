@@ -2004,22 +2004,25 @@ const ai = {
   }
 };
 
-/* Listening and speaking use the phone's own speech features. */
+/* Listening and speaking use the phone's own speech features. On an iPhone, speaking makes the next listen hang
+   with no error (webkit.org/b/321436), so there the replies are only shown. Listening can still hang, so it's timed. */
 const voice = {
-  rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
-  unlock() { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { } },
+  stuck: false, mute: isApple, rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
+  unlock() { if (this.mute) return; try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { } },
   say(text, then) {
     if (!('speechSynthesis' in window)) return then(); let gone = false; const end = () => { if (!gone) { gone = true; clearTimeout(t); then(); } }, t = setTimeout(end, 2500 + text.length * 95);
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-AU'; u.onend = u.onerror = end; speechSynthesis.cancel(); speechSynthesis.speak(u);
   },
   listen(onText, onEnd) {
-    const r = this.rec = new this.Rec(); let heard = '', bad = null; r.lang = /^en/i.test(navigator.language) ? navigator.language : 'en-AU'; r.interimResults = true; r.continuous = false;
-    r.onresult = e => { heard = Array.from(e.results, x => x[0].transcript).join(' ').trim(); onText(heard); };
-    r.onerror = e => { bad = e.error; }; r.onend = () => { if (this.rec !== r) return; this.rec = null; onEnd(heard, bad); };
-    try { r.start(); } catch (e) { this.rec = null; onEnd('', 'service-not-allowed'); }
+    const r = this.rec = new this.Rec(); let heard = '', bad = null, t; r.lang = /^en/i.test(navigator.language) ? navigator.language : 'en-AU'; r.interimResults = true; r.continuous = false;
+    const end = () => { clearTimeout(t); if (this.rec !== r) return; this.rec = null; onEnd(heard, bad); }, wait = (ms, fn) => { clearTimeout(t); t = setTimeout(() => { if (this.rec === r) fn(); }, ms); };
+    const giveUp = () => { if (!heard) { bad = 'stuck'; this.stuck = true; } end(); try { r.abort(); } catch (e) { } };
+    r.onresult = e => { heard = Array.from(e.results, x => x[0].transcript).join(' ').trim(); this.stuck = false; onText(heard); wait(2200, () => this.finish()); }; // an iPhone may never say that you've stopped
+    r.onerror = e => { bad = e.error; wait(600, end); }; r.onend = end; r.wrapUp = () => wait(1200, giveUp);
+    try { r.start(); wait(10000, giveUp); } catch (e) { this.rec = null; onEnd('', 'service-not-allowed'); }
   },
-  finish() { if (this.rec) this.rec.stop(); },
-  stop() { const r = this.rec; this.rec = null; if (r) try { r.abort(); } catch (e) { } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  finish() { const r = this.rec; if (r) { r.wrapUp(); try { r.stop(); } catch (e) { } } },
+  stop() { const r = this.rec; this.rec = null; if (r) try { r.abort(); } catch (e) { } if (!this.mute && 'speechSynthesis' in window) speechSynthesis.cancel(); }
 };
 
 function planner(talk) {
@@ -2033,20 +2036,21 @@ function planner(talk) {
   const say = (t, cls = 'ai') => add(h('p', { class: cls }, t));
   const quiet = () => { hands = false; voice.stop(); status(); };
   function begin() {
-    if (!voice.Rec) { box.focus(); return status('This browser can’t listen by itself. Tap the microphone on your keyboard and talk instead.'); }
+    if (!voice.Rec || voice.stuck) { voice.stuck = false; box.focus(); return status('Tap the microphone on your keyboard and talk. Then tap send.'); } // after one hang, go straight to the keyboard, which always works
     voice.unlock(); hands = true; hear();
   }
   function hear() {
     if (!open || !hands) return;
     voice.listen(t => { box.value = t; grow(); }, (t, bad) => {
       if (!open) return;
-      if (bad === 'not-allowed' || bad === 'service-not-allowed' || bad === 'audio-capture') { hands = false; box.focus(); return status('The microphone isn’t available here. Allow it in your browser’s settings, or use the microphone on your keyboard.'); }
+      if (bad === 'not-allowed' || bad === 'service-not-allowed' || bad === 'audio-capture') { hands = false; box.focus(); return status(isApple ? 'The microphone isn’t available here. Turn on Enable Dictation in Settings, General, Keyboard, or use the microphone on your keyboard.' : 'The microphone isn’t available here. Allow it in your browser’s settings, or use the microphone on your keyboard.'); }
+      if (bad === 'stuck') { hands = false; box.focus(); return status('I couldn’t hear anything. Tap the text box, then the microphone on your keyboard.'); }
       if (bad === 'network') { hands = false; return status('Listening needs a connection. You can still type.'); }
-      if (!t) return quiet(); status(); send();
+      if (!t) { quiet(); return status(bad && bad !== 'no-speech' && bad !== 'aborted' ? 'Listening didn’t work (' + bad + '). Tap the microphone to try again.' : 'I didn’t catch that. Tap the microphone to try again.'); } status(); send();
     });
     status('Listening…');
   }
-  const answer = t => { if (!hands) return; status('Speaking. Tap to stop.'); voice.say(t, hear); };
+  const answer = t => { if (!hands) return; if (voice.mute) { hands = false; return status(pending ? 'Tap the button above, or tap the microphone and say yes.' : ''); } status('Speaking. Tap to stop.'); voice.say(t, hear); };
   function send() {
     const text = box.value.trim(); if (!text || busy) return; box.value = ''; grow(); say(text, 'me'); const tiny = text.toLowerCase().replace(/[^a-z ]/g, '').trim();
     if (pending && /^(?:yes|yep|yeah|yup|ok|okay|sure|do it|add (?:it|them|those|that)|save (?:it|them)|looks good|perfect|sounds good|go ahead|yes please|thats right|correct)$/.test(tiny)) return pending();
