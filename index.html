@@ -2131,7 +2131,7 @@ const freeHue = list => { const used = new Set([...list().map(t => t.color), ...
 /* Add a type or a store, or change one. */
 const KINDS = {
   types: { all: () => types(), one: 'type', eg: 'Work, footy, piano…', ideas: IDEAS, gone: 'Its events stay, and go back to the colour of who they’re for.' },
-  shops: { all: () => shops(), one: 'store', eg: 'Coles, Bunnings, the markets…', ideas: STORES, gone: 'Its shopping stays on the list, under Any store.' }
+  shops: { all: () => shops(), one: 'store', eg: 'The markets, Dan Murphy’s…', ideas: STORES, gone: 'Its shopping stays on the list, under Any store.' }
 };
 function typeSheet(t, then, list = 'types') {
   const K = KINDS[list], all = K.all; let color = t ? t.color : freeHue(all), auto = !t; const name = h('input', { type: 'text', id: 'type-name', value: t ? t.name : '', placeholder: K.eg, maxLength: 40, autocomplete: 'off', enterKeyHint: 'done', oninput: () => { err.hidden = true; } }), err = h('p', { class: 'warn', hidden: true, role: 'alert' }), pal = h('div', { class: 'pal', role: 'group', 'aria-label': 'Colour' });
@@ -2139,14 +2139,15 @@ function typeSheet(t, then, list = 'types') {
   const save = () => {
     const v = name.value.trim(), say = m => { err.textContent = m; err.hidden = false; name.focus(); }; if (!v) return say('Give it a name first.');
     if (all().some(x => x.name.toLowerCase() === v.toLowerCase() && !(t && x.id === t.id))) return say('You already have a ' + K.one + ' called ' + v + '.');
-    const r = t ? { ...t, name: v, color } : { id: uid(), name: v, color, o: tick(), d: 0 }; d.close(); commit([[list, r]]); if (then) then(r);
+    const r = t ? { ...t, name: v, color } : { id: uid(), name: v, color, o: tick(), d: 0 }; d.close(); commit([[list, r]], !t && list === 'shops' ? 'Added ' + v : undefined); if (then) then(r);
   };
   const ideas = !t && K.ideas.filter(([n]) => !all().some(x => x.name.toLowerCase() === n.toLowerCase()));
-  const d = sheet((t ? 'Change ' : 'New ') + K.one, h('form', { style: 'display:grid;gap:16px', onsubmit: e => { e.preventDefault(); save(); } }, h('label', {}, 'Name', name),
-    ideas && ideas.length > 0 && h('div', { class: 'pick', role: 'group', 'aria-label': 'Ideas' }, ideas.map(([n, c]) => h('button', { type: 'button', style: 'padding:0 15px', onclick: () => { name.value = n; err.hidden = true; if (auto && !all().some(x => x.color === c)) { color = c; draw(); } } }, n))), err, h('div', { class: 'lab' }, 'Colour', pal),
+  const quick = list === 'shops' && ideas && ideas.length > 0; // stores go on with one tap; a type's colour is worth a look first
+  const d = sheet((t ? 'Change ' : 'New ') + K.one, h('form', { style: 'display:grid;gap:16px', onsubmit: e => { e.preventDefault(); save(); } }, !quick && h('label', {}, 'Name', name),
+    ideas && ideas.length > 0 && h('div', { class: 'pick', role: 'group', 'aria-label': quick ? 'Tap to add' : 'Ideas' }, ideas.map(([n, c]) => h('button', { type: 'button', style: quick ? null : 'padding:0 15px', onclick: () => { name.value = n; err.hidden = true; if (auto && !all().some(x => x.color === c)) { color = c; draw(); } if (quick) save(); } }, quick && icon('plus'), n))), quick && h('label', {}, 'Or type any other store', name), err, h('div', { class: 'lab' }, 'Colour', pal),
     t && h('div', { class: 'menu' }, menuRow('trash', 'Delete this ' + K.one, null, async () => { if (await ask('Delete ' + t.name + '?', K.gone, [['y', 'Delete ' + t.name, true], [null, 'Keep']])) { d.close(); commit([[list, { ...t, d: 1 }]], 'Deleted ' + t.name); if (then) then(null); } })), h('button', { type: 'submit', hidden: true, tabIndex: -1 })),
     { foot: [h('button', { class: 'btn alt', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn', onclick: save }, t ? 'Save' : 'Add')] });
-  if (!t) name.focus();
+  if (!t && !quick) name.focus();
 }
 /* ---------- Birthdays from contacts ----------
    Websites can't read an iPhone's contacts, so this takes the file the Contacts app can export. It's read here
