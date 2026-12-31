@@ -1511,9 +1511,21 @@ function buySheet(b) {
 }
 function addTask(input) {
   const v = input.value.trim(); if (!v) return input.focus(); input.value = '';
-  const r = parseEntry(v, people(), today());
-  commit([['items', blank({ k: 'task', title: r.title || v, date: r.date == null ? (r.t != null ? toIso(today()) : null) : toIso(r.date), t: r.t, dur: r.dur || 30, who: r.who || [], rep: r.rep, place: r.place || '' })]], 'Added');
+  commit([taskRec(v)], 'Added');
 }
+function taskRec(v) {
+  const r = parseEntry(v, people(), today());
+  return ['items', blank({ k: 'task', title: r.found && r.title || v, date: r.date == null ? (r.t != null ? toIso(today()) : null) : toIso(r.date), t: r.t, dur: r.dur || 30, who: r.who || [], rep: r.rep, place: r.place || '' })];
+}
+/* A list pasted into either add box goes on as one item per line. The box alone would run the lines together. */
+const pasted = text => text.split(/[\r\n\u2028\u2029]+/).map(l => { let was; do { was = l; l = l.trim().replace(/^(?:[-–—*•◦▪‣·○●◯☐☑✓✔□]|\[[ xX]?\]|\d{1,3}[.)])(?:\s+|$)/, ''); } while (l !== was); return l; }).filter(Boolean);
+document.addEventListener('paste', e => {
+  const id = e.target && e.target.id, shop = id === 'buy-new'; if (!shop && id !== 'todo-new') return;
+  let l = pasted((e.clipboardData && e.clipboardData.getData('text/plain')) || ''); if (l.length < 2) return; e.preventDefault();
+  if (!shop) l = l.filter(x => { const r = parseEntry(x, people(), today()); return !r.found || r.title; }); // a heading like "Today" isn't a job
+  const pick = shop && shops().find(x => x.id === prefs.shop), recs = shop ? buyRecs(l.map(x => [x, pick && pick.id])) : l.map(taskRec), n = shop ? recs.filter(r => r[0] === 'buys').length : recs.length;
+  if (n) commit(recs, 'Added ' + n); else toast('Those are already on the list.');
+});
 function todoView() {
   const g = todoGroups(), sec = (t, l) => l.length ? h('section', {}, h('h2', {}, t, h('small', {}, l.filter(o => !isDone(o.it, o.day)).length || 'done')), h('div', {}, l.map(todoRow))) : null;
   const any = g.late.length + g.today.length + g.week.length + g.later.length + g.any.length;
