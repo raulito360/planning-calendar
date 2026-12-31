@@ -2088,7 +2088,7 @@ function gapHere(text, dur) {
   return { reply: (who.length ? listed(c.who) + (who.length > 1 ? ' are' : ' is') : 'Everyone’s') + ' free ' + whenText(c) + ', so I’d put ' + title + ' then.', changes: [c] };
 }
 
-/* Simple questions about what's on. null means it needs Claude. */
+/* Simple questions about what's on. null means it can't be answered here. */
 function tellHere(s, ctx) {
   const q = s.replace(/[?!.\s]+$/, '').trim(), t = today(); let m;
   const st = shops().find(x => new RegExp('(?:^|[^\\p{L}])' + reEsc(x.name) + '(?![\\p{L}])', 'iu').test(q));
@@ -2140,7 +2140,7 @@ function addHere(clause) {
   });
 }
 function planHere(text, ctx = {}) {
-  const need = { reply: 'That one needs Claude, which isn’t connected yet. Without it I can add, move and cancel things, find a free time, and tell you what’s on.', changes: [], need: true };
+  const need = { reply: 'I can’t help with that one. I can add, move and cancel things, find a free time, and tell you what’s on.', changes: [] };
   const tidy = text.replace(/\b(dr|mr|mrs|ms|st)\.\s/gi, '$1 ').replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/([a-z\d])[.!]\s+/gi, '$1\n').replace(/([?])\s+/g, '$1\n');
   const out = { changes: [], replies: [], ref: null }; let c = { ...ctx }, added = 0;
   for (const raw of tidy.split(/\n+|;|,?\s+(?:and then|then|also)\s+/i)) {
@@ -2165,13 +2165,12 @@ const ai = {
   why(e) {
     const A = this.A; if (e.plain) return e.message;
     if (!A || e instanceof TypeError || e instanceof A.APIConnectionError) return navigator.onLine ? 'Couldn’t reach Claude. Try again in a moment.' : 'You’re offline, and Claude needs a connection.';
-    if (e instanceof A.AuthenticationError) return 'Claude didn’t accept the key. In the menu, open Claude, disconnect it and paste the key again.';
+    if (e instanceof A.AuthenticationError) return 'Claude didn’t accept the key. Disconnect Claude in the menu to carry on without it.';
     if (e instanceof A.PermissionDeniedError || e instanceof A.NotFoundError) return 'This key isn’t allowed to use Claude Opus 5.6. Check it in the Claude Console.';
     if (e instanceof A.RateLimitError) return 'Too many requests, or the spending limit is reached. Wait a minute, or check the Claude Console.';
     if (e instanceof A.BadRequestError && /credit|billing/i.test(e.message)) return 'Your Claude Console account is out of credit. Add some there, then try again.';
     return 'Claude had a problem. Try again in a moment.';
   },
-  async test(key) { const c = await this.client(key); await c.models.retrieve(AI_MODEL); },
   /* chat only ever grows, and Claude's own turns go back exactly as they came. */
   async ask(chat, text, signal) {
     const c = await this.client(this.key), ctx = aiContext(), msg = { role: 'user', content: [...(chat.ctx === ctx ? [] : [{ type: 'text', text: ctx }]), { type: 'text', text }] };
@@ -2246,7 +2245,6 @@ function planner(talk) {
     let v; const wait = ai.key && say('Working it out…', 'ai wait'); go.disabled = true; busy = new AbortController();
     try { v = ai.key ? await ai.ask(chat, text, busy.signal) : planHere(text, here); } catch (e) { if (!open) return; if (wait) wait.remove(); busy = null; go.disabled = false; add(h('p', { class: 'warn' }, ai.why(e))); box.value = text; grow(); return quiet(); }
     if (!open) return; if (wait) wait.remove(); busy = null; go.disabled = false; say(v.reply);
-    if (v.need) add(h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
     const plan = planChanges(v.changes); here.ref = v.ref || here.ref; if (plan.rows.length) here.pending = v.changes; if (pending && (plan.rows.length || ai.key)) { pending = null; log.querySelectorAll('.prop .btn').forEach(b => { b.disabled = true; }); }
     if (plan.rows.length) offer(v.changes, plan); answer(v.reply + (plan.rows.length && !/\?\s*$/.test(v.reply) ? ' Shall I save that?' : ''));
   }
@@ -2264,8 +2262,7 @@ function planner(talk) {
     pending = save;
   }
   const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Tell me what’s on, or ask me to move, cancel or find a time for something. You check it before anything is saved.'),
-    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a group lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))),
-    !ai.key && h('button', { class: 'btn alt', onclick: () => { d.close(); connect(); } }, 'Connect Claude'));
+    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a group lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))));
   log.append(intro);
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
   const fit = () => { const v = visualViewport, gap = Math.max(0, innerHeight - v.height - v.offsetTop); d.style.marginBottom = gap > 80 ? gap + 'px' : ''; d.style.maxHeight = gap > 80 ? v.height - 12 + 'px' : ''; };
@@ -2273,14 +2270,10 @@ function planner(talk) {
   if (talk) begin(); else box.focus();
 }
 
+/* Only reachable on a device that connected a key before the button was taken away, so it can still be removed. */
 function connect() {
-  const key = h('input', { type: 'password', id: 'ai-key', placeholder: 'sk-ant-…', 'aria-label': 'Claude key', autocomplete: 'off' }), msg = h('p', { class: 'warn', hidden: true, role: 'alert' });
-  const d = sheet('Connect Claude', ai.key ? [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events.'),
-    h('button', { class: 'btn alt', onclick: () => { store.del('aikey'); d.close(); toast('Claude disconnected'); } }, 'Disconnect Claude')] :
-    [h('ol', { class: 'steps', style: 'margin:0;padding:0;list-style:none' },
-        h('li', {}, h('span', {}, h('b', {}, 'Get a key. '), 'It comes from the Claude Console, which is paid separately from a Claude subscription, usually a few cents a message. Set a low monthly spending limit there.'), h('a', { class: 'btn alt', href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, 'Open the Claude Console')),
-        h('li', {}, h('span', {}, h('b', {}, 'Paste it here. '), 'It’s kept on this device only. It isn’t in invites or backups.'), h('form', { style: 'display:grid;gap:10px', onsubmit: e => { e.preventDefault(); const k = key.value.trim(); if (!/^sk-ant-[\w-]{10,}$/.test(k)) { msg.hidden = false; msg.textContent = 'That doesn’t look like a key. It starts with sk-ant-.'; return; } msg.hidden = true; busyBtn(e.target.querySelector('.btn'), 'Checking…', async () => { try { await ai.test(k); if (!store.set('aikey', k)) throw Object.assign(new Error('This browser isn’t letting the key save.'), { plain: true }); d.close(); toast('Claude is connected'); planner(); } catch (x) { msg.hidden = false; msg.textContent = ai.why(x); } }); } }, key, msg, h('button', { class: 'btn', type: 'submit' }, 'Connect')))),
-      h('p', { class: 'hint' }, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events. Your voice may go to Apple or Google to become text.')]);
+  const d = sheet('Claude', [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events.'),
+    h('button', { class: 'btn alt', onclick: () => { store.del('aikey'); d.close(); toast('Claude disconnected'); } }, 'Disconnect Claude')]);
 }
 
 /* ---------- Find a time ---------- */
@@ -2671,7 +2664,7 @@ function menu() {
     !PREVIEW && menuRow('bell', 'Reminders', null, act(reminders)),
     menuRow('share', 'Share with group', null, act(share)),
     !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', null, act(install)),
-    !PREVIEW && menuRow('print', 'Print this month', null, act(printMonth)), menuRow('file', 'Import and back up', null, act(files)), !PREVIEW && menuRow('mic', ai.key ? 'Claude is connected' : 'Connect Claude', null, act(connect)), menuRow('gear', 'Settings', null, act(settings))));
+    !PREVIEW && menuRow('print', 'Print this month', null, act(printMonth)), menuRow('file', 'Import and back up', null, act(files)), !PREVIEW && ai.key && menuRow('mic', 'Claude is connected', null, act(connect)), menuRow('gear', 'Settings', null, act(settings))));
 }
 const THEMES = [['red', 'Red', '#cd2e23'], ['orange', 'Orange', '#b8500c'], ['green', 'Green', '#2f7339'], ['teal', 'Teal', '#0b736e'], ['blue', 'Blue', '#1f5fbf'], ['purple', 'Purple', '#6b3fb8'], ['pink', 'Pink', '#b82a72'], ['charcoal', 'Charcoal', '#3b3533']];
 function themePick() {

@@ -15,7 +15,7 @@ Open it once from the new icon while you have a connection. After that it works 
 
 Use the bar at the bottom, or its microphone. You check every suggestion before it is saved.
 
-Without a Claude key, it reads one plain sentence per line and nothing is sent to Claude. With one (Menu, then "Connect Claude"), it can take a messy list, move or cancel things, find a time and answer questions. The key comes from the Claude Console, is billed there, and stays on that device. Your words, group names, and events with their places are sent to Claude; notes on events are not. Speech may be turned into text by the browser's maker, such as Apple or Google.
+It reads one plain sentence per line, works offline, and sends nothing to Claude. A device that connected a Claude key in an earlier version keeps using it until "Claude is connected" in the menu is used to disconnect it. Speech may be turned into text by the browser's maker, such as Apple or Google.
 
 ## Reminders
 
