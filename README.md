@@ -29,6 +29,8 @@ Never put a Claude key, the group key, an invite link, or a calendar backup in t
 
 An event marked **Private** never joins the shared calendar. It stays on the device it was made on, so it's lost if the app is deleted there without a backup.
 
+Photos on to-dos and shopping are shrunk on the device, which also drops the location phones save inside them. With sharing on, they're kept in the `photos` folder of that private repository. Photos on private to-dos stay on the device. Taking a photo off deletes its file, though GitHub keeps old versions of the repository.
+
 Birthdays can be added from an exported contacts file (`.vcf`). The file is read on the device and only the names and birthdays you tick are kept.
 
 If you choose a town for the forecast, the app asks [Open-Meteo.com](https://open-meteo.com) (weather data CC BY 4.0) for that rough spot. It never sees who you are or what's on.

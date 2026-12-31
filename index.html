@@ -229,6 +229,17 @@ nav.tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr)
 /* to-dos */
 .todo { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
 .quick { display: flex; gap: 8px; }
+.quick input { min-width: 0; }
+.snap { padding: 0; width: 48px; flex: none; }
+.ends { display: flex; align-items: center; }
+.thumb { position: relative; width: 48px; height: 48px; border-radius: 10px; overflow: hidden; background: var(--soft); color: var(--dim); display: grid; place-items: center; flex: none; }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.row.fin .thumb { opacity: .55; }
+.photof { display: grid; gap: 10px; }
+.shot { display: block; width: 100%; border-radius: 14px; overflow: hidden; background: var(--soft); min-height: 60px; }
+.shot img { display: block; width: 100%; max-height: 240px; object-fit: cover; }
+.photo .sb > img { width: 100%; max-height: 74vh; object-fit: contain; border-radius: 12px; }
+[data-px] :is(.thumb, .shot) { border-radius: 4px; }
 .quick input { flex: 1; }
 .todo h2 { font: 700 21px/1.15 var(--display); padding: 20px 0 4px; display: flex; gap: 8px; align-items: baseline; }
 .todo h2 small { font: 400 15px var(--body); color: var(--dim); }
@@ -667,10 +678,10 @@ function repText(it) {
    combined, so two people ticking different things never undo each other. */
 const KEYS = {
   people: ['id', 'name', 'color', 'o', 'u', 'd'],
-  items: ['id', 'k', 'title', 'date', 't', 'dur', 'days', 'who', 'place', 'notes', 'rep', 'ex', 'sk', 'rem', 'done', 'cat', 'u', 'd'], // cat: which type of event, '-' once taken off, missing if never set
+  items: ['id', 'k', 'title', 'date', 't', 'dur', 'days', 'who', 'place', 'notes', 'rep', 'ex', 'sk', 'rem', 'done', 'cat', 'pic', 'u', 'd'], // pic: the id of its photo, '-' once taken off; cat: which type of event, '-' once taken off, missing if never set
   types: ['id', 'name', 'color', 'o', 'u', 'd'], // Work, School and so on, each with a colour
   shops: ['id', 'name', 'color', 'o', 'u', 'd'], // the stores on the shopping list
-  buys: ['id', 'name', 'shop', 'got', 'o', 'u', 'd'], // the shopping itself
+  buys: ['id', 'name', 'shop', 'got', 'pic', 'o', 'u', 'd'], // the shopping itself
   devices: ['id', 'url', 'p', 'a', 'def', 'who', 'wam', 'wpm', 'wx', 'u', 'd'] // which phones and computers want reminders; wam and wpm are the daily briefs, in minutes, -1 for off; wx is where the forecast is for
 };
 const sorted = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]])) : o;
@@ -696,6 +707,7 @@ function mergeList(kind, a, b) {
       const ex = [...new Set([...(win.ex || []).filter(d => !sk[d]), ...Object.keys(sk).filter(d => sk[d][1])])].sort();
       win = { ...win, done, sk, ex }; if (!win.cat && lose.cat) win.cat = lose.cat; // saved by a version that didn't know about types
     }
+    if (!win.pic && lose.pic) win = { ...win, pic: lose.pic }; // saved by a version that didn't know about photos
     map.set(r.id, win);
   }
   return [...map.values()];
@@ -709,6 +721,7 @@ function cleanDb(x) {
   const isoOk = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && toIso(toDay(s)) === s;
   const str = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
   const num = (v, lo, hi, def) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def;
+  const picOf = r => typeof r.pic === 'string' && /^(-|[\w-]{8,60})$/.test(r.pic) ? { pic: r.pic } : {};
   const okId = r => r && typeof r.id === 'string' && /^[\w-]{1,80}$/.test(r.id);
   const people = (Array.isArray(x && x.people) ? x.people : []).filter(okId).map(p => ({
     id: p.id, name: str(p.name, 40) || 'Someone', color: num(p.color, 0, 9, 0), o: num(p.o, 0, 1e15, 0), u: num(p.u, 0, 1e15, 0), d: p.d ? 1 : 0
@@ -726,11 +739,11 @@ function cleanDb(x) {
       id: i.id, k, title: str(i.title, 300) || 'Untitled', date, t: date && Number.isFinite(i.t) ? num(i.t, 0, 1439, 0) : null,
       dur: num(i.dur, 5, 20160, 60), days: num(i.days, 1, 400, 1), who: Array.isArray(i.who) ? i.who.filter(w => typeof w === 'string') : [],
       place: str(i.place, 300), notes: str(i.notes, 5000), rep: date ? r : null, ex: Array.isArray(i.ex) ? i.ex.filter(isoOk) : [], sk,
-      rem: Number.isFinite(i.rem) ? num(i.rem, 0, 20160, 0) : null, done, ...(typeof i.cat === 'string' && /^[\w-]{1,80}$/.test(i.cat) ? { cat: i.cat } : {}), u: num(i.u, 0, 1e15, 0), d: i.d || (!date && k === 'event') ? 1 : 0
+      rem: Number.isFinite(i.rem) ? num(i.rem, 0, 20160, 0) : null, done, ...(typeof i.cat === 'string' && /^[\w-]{1,80}$/.test(i.cat) ? { cat: i.cat } : {}), ...picOf(i), u: num(i.u, 0, 1e15, 0), d: i.d || (!date && k === 'event') ? 1 : 0
     };
   });
   const named = (k, word) => (Array.isArray(x && x[k]) ? x[k] : []).filter(okId).map(t => ({ id: t.id, name: str(t.name, 40) || word, color: num(t.color, 0, 13, 0), o: num(t.o, 0, 1e15, 0), u: num(t.u, 0, 1e15, 0), d: t.d ? 1 : 0 })), types = named('types', 'Type'), shops = named('shops', 'Store');
-  const buys = (Array.isArray(x && x.buys) ? x.buys : []).filter(okId).map(b => ({ id: b.id, name: str(b.name, 200) || 'Something', shop: str(b.shop, 80), got: b.got ? 1 : 0, o: num(b.o, 0, 1e15, 0), u: num(b.u, 0, 1e15, 0), d: b.d ? 1 : 0 }));
+  const buys = (Array.isArray(x && x.buys) ? x.buys : []).filter(okId).map(b => ({ id: b.id, name: str(b.name, 200) || 'Something', shop: str(b.shop, 80), got: b.got ? 1 : 0, ...picOf(b), o: num(b.o, 0, 1e15, 0), u: num(b.u, 0, 1e15, 0), d: b.d ? 1 : 0 }));
   const devices = (Array.isArray(x && x.devices) ? x.devices : []).filter(d => okId(d) && /^[\da-f]{48}$/.test(d.id)).map(d => {
     const ok = !d.d && /^https:\/\/[\w.-]+$|^http:\/\/localhost:\d+$/.test(d.url) && [d.p, d.a].every(k => typeof k === 'string' && /^[\w-]{10,100}$/.test(k));
     return { id: d.id, ...(ok ? { url: d.url, p: d.p, a: d.a, def: Number.isFinite(d.def) ? num(d.def, 0, 20160, 30) : null, who: Array.isArray(d.who) ? d.who.filter(w => typeof w === 'string') : [], wam: num(d.wam, -1, 1439, 420), wpm: num(d.wpm, -1, 1439, 1200), wx: d.wx === '-' || /^-?\d{1,3}(\.\d{1,4})?,-?\d{1,3}(\.\d{1,4})?,[^\n]{1,80}$/.test(d.wx) ? d.wx : '' } : {}), u: num(d.u, 0, 1e15, 0), d: ok ? 0 : 1 };
@@ -1046,6 +1059,7 @@ const COLORS = [['Blue', '#1f63c6', '#fff'], ['Teal', '#0b7a75', '#fff'], ['Purp
   ['Green', '#3b7d2c', '#fff'], ['Yellow', '#f6c90e', '#231f1e'], ['Sky', '#58b7e8', '#231f1e'], ['Brown', '#80532d', '#fff'], ['Lilac', '#c9a7f0', '#231f1e']];
 const HUES = [...COLORS, ['Red', '#c4302b', '#fff'], ['Navy', '#2b4172', '#fff'], ['Olive', '#6b6d1e', '#fff'], ['Grey', '#666260', '#fff']]; // for types of event
 const ICONS = {
+  photo: 'M3 7.500h4l2-2.500h6l2 2.500h4V19H3zM12 9.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', cart: 'M3 4h3l2.500 11h9L20 7H7M9.500 19.500v.1M16.500 19.500v.1', cake: 'M5 20h14v-8H5zM12 12V8M12 5v.1M5 15.500c2 2 5-2 7 0s5-2 7 0', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400',
   tag: 'M4 4h8l8 8-8 8-8-8zM8 8h.01',
   prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -1153,6 +1167,91 @@ function stamp(old, next) {
   for (const d of b) if (!a.has(d)) sk[d] = [tick(), 1]; for (const d of a) if (!b.has(d)) sk[d] = [tick(), 0];
   next.done = done; next.sk = sk;
 }
+/* ---------- Photos on to-dos and shopping ----------
+   They're far too big for the saved calendar, so each is a small JPEG in this device's own database and the item
+   only holds its id. With sharing on, each goes up as its own file in the private repository. Photos on private
+   items are never sent. Redrawing them to shrink them also drops the place and camera details phones add. */
+const hasPic = r => !!r.pic && r.pic !== '-';
+const pics = (() => {
+  const mem = new Map(), urls = new Map(), sent = new Map(), later = new Map(); let base = null, fetching = false;
+  const open = () => base ||= new Promise(ok => { try { const q = indexedDB.open('famcal-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p', { keyPath: 'id' }); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); setTimeout(() => ok(null), 4000); } catch (e) { ok(null); } });
+  const op = async (mode, fn) => { const d = await open(); if (!d) return; return new Promise((ok, no) => { const t = d.transaction('p', mode), q = fn(t.objectStore('p')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error || new Error('full')); }); };
+  const get = async id => mem.get(id) || await op('readonly', s => s.get(id)).catch(() => null) || null;
+  const put = async r => { if (await open()) await op('readwrite', s => s.put(r)); else mem.set(r.id, r); sent.set(r.id, r.up); };
+  const newId = () => Date.now().toString(36) + '-' + uid().replace(/[^\w-]/g, '').slice(0, 40);
+  const refs = (list, shared) => new Set([...list.items, ...(list.buys || [])].filter(r => !r.d && hasPic(r) && !(shared && r.pv)).map(r => r.pic));
+  const to64 = buf => { const b = new Uint8Array(buf); let o = ''; for (let i = 0; i < b.length; i += 8192) o += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(o); };
+  const url = async id => { if (!urls.has(id)) { const r = await get(id); if (r && !urls.has(id)) urls.set(id, URL.createObjectURL(new Blob([r.b], { type: 'image/jpeg' }))); } return urls.get(id) || ''; };
+  const paint = id => url(id).then(u => { if (u) document.querySelectorAll('img[data-pic="' + id + '"]').forEach(i => { i.src = u; i.hidden = false; }); });
+  async function shrink(file) {
+    const u = URL.createObjectURL(file), im = new Image();
+    try {
+      await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; });
+      const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      let b; for (const q of [.8, .65, .5]) { b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); if (b && b.size < 350000) break; } if (!b) throw 0; return await b.arrayBuffer();
+    } finally { URL.revokeObjectURL(u); }
+  }
+  return {
+    refs, paint, to64, get,
+    async add(file) { const b = await shrink(file), id = newId(); await put({ id, b, up: '' }); return id; },
+    async copy(id) { const r = await get(id); if (!r) return id; const n = newId(); await put({ id: n, b: r.b, up: '' }); return n; },
+    async restore(id, text) { if (!/^[\w-]{8,60}$/.test(id) || await get(id)) return; const b = Uint8Array.from(atob(text), c => c.charCodeAt(0)); if (b[0] === 255 && b[1] === 216) await put({ id, b: b.buffer, up: '' }); },
+    img(id, alt) { const u = urls.get(id), i = h('img', { alt: alt || '', 'data-pic': id, hidden: !u, draggable: false }); if (u) i.src = u; else paint(id); return i; },
+    /* Runs after the calendar itself has been saved, so a photo in the repository always belongs to something. */
+    async up(c, call, oops, stop) {
+      for (const id of refs(db, true)) {
+        if (stop()) return; if (sent.get(id) === c.repo) continue;
+        const r = await get(id); if (!r) continue; if (r.up === c.repo) { sent.set(id, r.up); continue; }
+        const at = '/contents/photos/' + id + '.jpg';
+        for (let n = 0; ; n++) {
+          const q = await call(c, at, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Add photo', content: to64(r.b) }) });
+          if (q.ok || (q.status === 422 && (await call(c, at)).ok)) break; // 422: it's already there
+          if (q.status === 409 && n < 6) { await new Promise(z => setTimeout(z, 250 + Math.random() * 400 * (n + 1))); continue; } throw oops(q.status);
+        }
+        await put({ ...r, up: c.repo });
+      }
+    },
+    async down(c, call, same) {
+      if (fetching) return; fetching = true;
+      try {
+        for (const id of refs(db, true)) {
+          if (!same()) break; if (sent.has(id) || (later.get(id) || 0) > Date.now()) continue;
+          const r = await get(id); if (r) { sent.set(id, r.up); continue; }
+          const q = await call(c, '/contents/photos/' + id + '.jpg', { headers: { Accept: 'application/vnd.github.raw+json' } });
+          if (!q.ok) { later.set(id, Date.now() + 40000); continue; } // the phone it was taken on may not have sent it yet
+          await put({ id, b: await q.arrayBuffer(), up: c.repo }); paint(id);
+        }
+      } catch (e) { /* offline or full: the next sync tries again */ } fetching = false;
+    },
+    /* Photos taken off are deleted from the repository. The list is read before the calendar, so one that another phone is just adding is never mistaken for a leftover. */
+    async sweep(c, call, latest) {
+      const due = store.get('sweep', 0); if (!due || Date.now() < due) return;
+      try {
+        const q = await call(c, '/contents/photos'); if (!q.ok && q.status !== 404) throw 0; const files = q.ok ? await q.json() : [], keep = refs(await latest(), true), mine = refs(db, true);
+        for (const f of files) { const id = f.name.replace(/\.jpg$/, ''); if (keep.has(id) || mine.has(id)) continue; const x = await call(c, '/contents/photos/' + f.name, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Remove photo', sha: f.sha }) }); if (!x.ok && x.status !== 404) throw 0; const r = await get(id); if (r) await put({ ...r, up: '' }); else sent.delete(id); }
+        if (store.get('sweep', 0) === due) store.del('sweep');
+      } catch (e) { store.set('sweep', Date.now() + 600000); }
+    },
+    /* Leftovers on this device, once they're a day old so nothing half-added is lost. */
+    async tidy() { if (demo) return; const keep = refs(db), d = store.get('draft', null), all = await op('readonly', s => s.getAllKeys()).catch(() => null); if (demo) return; for (const id of all || []) if (!keep.has(id) && !refs(db).has(id) && !(d && d.d && d.d.pic === id) && Date.now() - parseInt(id, 36) > 864e5) await op('readwrite', s => s.delete(id)).catch(() => { }); }
+  };
+})();
+function pickPhoto(fn) {
+  const i = h('input', { type: 'file', accept: 'image/*', hidden: true, class: 'photo-file' }); i.onchange = () => { const f = i.files[0]; i.remove(); if (f) fn(f); }; i.addEventListener('cancel', () => i.remove());
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(i); i.click();
+}
+const badPhoto = () => toast('That photo couldn’t be added. Try a JPG or PNG.');
+const seePhoto = (id, name) => sheet(name || 'Photo', pics.img(id, name), { cls: 'photo' });
+const thumb = r => hasPic(r) && h('button', { class: 'thumb', 'aria-label': 'Photo of ' + (r.title || r.name), onclick: () => seePhoto(r.pic, r.title || r.name) }, icon('photo'), pics.img(r.pic));
+/* The photo part of an editor. `wait` holds saving back until a photo that was just picked is ready. */
+function photoField(id, set) {
+  const el = h('div', { class: 'photof' }), f = { el, wait: null };
+  const take = () => pickPhoto(file => { put(el, h('button', { class: 'btn alt', disabled: true }, 'Adding…')); const p = f.wait = pics.add(file).then(n => { id = n; set(n); }, badPhoto).then(() => { if (f.wait === p) f.wait = null; draw(); }); });
+  const draw = () => id && id !== '-' ? put(el, h('button', { class: 'shot', 'aria-label': 'See the photo', onclick: () => seePhoto(id) }, pics.img(id)), h('div', { class: 'btns' }, h('button', { class: 'btn alt sm', onclick: take }, 'Change'), h('button', { class: 'btn alt sm', onclick: () => { id = ''; set(''); draw(); } }, 'Remove'))) : put(el, h('button', { class: 'btn alt', onclick: take }, icon('photo'), 'Add a photo'));
+  draw(); return f;
+}
+const snap = (label, fn) => h('button', { type: 'button', class: 'btn alt snap', 'aria-label': label, title: label, onclick: () => pickPhoto(f => pics.add(f).then(fn, badPhoto)) }, icon('photo'));
 /* Every change goes through here, so every change can be undone and synced. */
 let kept = false;
 function commit(recs, msg) {
@@ -1161,6 +1260,7 @@ function commit(recs, msg) {
     const list = db[kind], i = list.findIndex(r => r.id === rec.id);
     const old = i < 0 ? null : list[i]; before.push([kind, old || { ...rec, d: 1 }]);
     const next = { ...rec, u: tick() }; if (kind === 'items' && old) { stamp(old, next); if (old.cat && !next.cat) next.cat = '-'; }
+    if (old && old.pic && !next.pic) next.pic = '-'; if (old && hasPic(old) && (next.d || next.pic !== old.pic)) store.set('sweep', Date.now() + 60000);
     if (i < 0) list.push(next); else list[i] = next;
   }
   save(); render();
@@ -1200,6 +1300,7 @@ async function scope(it, verb) {
 }
 const applyEdit = (it, day, draft, which, msg) => commit(editRecs(it, day, draft, which), msg);
 function editRecs(it, day, draft, which) {
+  if (it.pic) draft = { pic: it.pic, ...draft };
   const first = toDay(it.date), delta = toDay(draft.date) - day;
   if (it.rep && which === 'one') return [['items', { ...it, ex: [...(it.ex || []), toIso(day)] }], ['items', blank({ ...draft, ...(it.pv ? { pv: 1 } : {}), id: uid(), rep: null, ex: [], done: isDone(it, day) ? { '*': [tick(), 1] } : {} })]];
   const firstReal = it.rep ? starts(it, first, day)[0] : first;
@@ -1534,7 +1635,7 @@ function todoRow(o) {
   const it = o.it, fin = isDone(it, o.day), w = whoOf(it), late = !fin && it.date && !it.rep && o.day < today();
   const bits = [it.pv && 'Private', it.date && relDay(o.day) + (it.t != null ? ', ' + fmtTime(it.t) : ''), it.rep && repText(it), w.length ? names(it) : ''].filter(Boolean);
   return h('div', { class: 'row' + (fin ? ' fin' : '') }, tickBox(it, o.day), h('button', { class: 'go', onclick: () => detail(o) }, h('strong', {}, it.title), bits.length && h('em', { class: late ? 'late' : null }, bits.join(' · '))),
-    !fin && it.t == null && h('button', { class: 'ico', 'aria-label': 'Find a time for ' + it.title, title: 'Give it a time', onclick: () => planTask(it, o.day) }, icon('clock')));
+    h('span', { class: 'ends' }, thumb(it), !fin && it.t == null && h('button', { class: 'ico', 'aria-label': 'Find a time for ' + it.title, title: 'Give it a time', onclick: () => planTask(it, o.day) }, icon('clock'))));
 }
 function planTask(it, day) {
   const from = Math.max(today(), it.date ? day : 0), f = findTimes(live(), it.who, { start: from, days: 7, dur: 30, from: 540, to: 1200 })[0];
@@ -1550,7 +1651,7 @@ function buyRecs(list) {
       const w = where.toLowerCase(), hit = shops().find(x => x.id === where || x.name.toLowerCase() === w) || made.get(w); if (hit) shop = hit.id; else { const idea = STORES.find(x => x[0].toLowerCase() === w), n = { id: uid(), name: idea ? idea[0] : where[0].toUpperCase() + where.slice(1), color: idea ? idea[1] : freeHue(shops), o: tick(), d: 0 }; made.set(w, n); out.push(['shops', n]); shop = n.id; }
     } else { const past = same.find(shopOf); if (past) shop = past.shop; }
     const at = b => (shopOf(b) ? b.shop : '') === shop; if (same.some(b => !b.d && !b.got && at(b)) || out.some(([k, r]) => k === 'buys' && r.name.toLowerCase() === key && r.shop === shop)) continue; // already on the list
-    const old = same.find(b => (b.d || b.got) && b.shop === shop); out.push(['buys', { ...(old || { id: uid() }), name: name[0].toUpperCase() + name.slice(1), shop, got: 0, o: tick(), d: 0 }]);
+    const old = same.find(b => (b.d || b.got) && b.shop === shop); out.push(['buys', { ...(old || { id: uid() }), ...(old && old.d && old.pic ? { pic: '-' } : {}), name: name[0].toUpperCase() + name.slice(1), shop, got: 0, o: tick(), d: 0 }]);
   }
   return out;
 }
@@ -1560,21 +1661,22 @@ const listTabs = () => h('div', { class: 'seg2 lists', role: 'group', 'aria-labe
 function shopView() {
   const all = buys(), got = all.filter(b => b.got), pick = shops().find(x => x.id === prefs.shop), order = (a, b) => a.got - b.got || a.o - b.o || byId(a, b);
   const add = () => { const i = $('buy-new'), v = i.value; if (!v.trim()) return i.focus(); const r = buyRecs(v.split(/\s*[,;\n]\s*/).map(x => [x, pick && pick.id])); i.value = ''; r.length ? commit(r) : toast('That’s already on the list.'); if ($('buy-new')) $('buy-new').focus(); };
-  const row = b => h('div', { class: 'row' + (b.got ? ' fin' : '') }, h('button', { class: 'tick', role: 'checkbox', style: shopOf(b) ? hue(shopOf(b)) : '--c:var(--fam);--on:var(--on-fam)', 'aria-checked': String(!!b.got), 'aria-label': 'Got ' + b.name, onclick: () => { commit([['buys', { ...b, got: b.got ? 0 : 1 }]]); if (!b.got) burst(); } }, icon('check')), h('button', { class: 'go', onclick: () => buySheet(b) }, h('strong', {}, b.name)));
+  const row = b => h('div', { class: 'row' + (b.got ? ' fin' : '') }, h('button', { class: 'tick', role: 'checkbox', style: shopOf(b) ? hue(shopOf(b)) : '--c:var(--fam);--on:var(--on-fam)', 'aria-checked': String(!!b.got), 'aria-label': 'Got ' + b.name, onclick: () => { commit([['buys', { ...b, got: b.got ? 0 : 1 }]]); if (!b.got) burst(); } }, icon('check')), h('button', { class: 'go', onclick: () => buySheet(b) }, h('strong', {}, b.name)), thumb(b));
   const sec = (x, l) => { const left = l.filter(b => !b.got).length; return h('section', {}, h('h2', {}, x ? h('button', { class: 'shop', 'aria-label': 'Change ' + x.name, onclick: () => typeSheet(x, null, 'shops') }, sq(x), x.name) : 'Any store', h('small', {}, left || (l.length ? 'all done' : 'nothing yet'))), h('div', {}, l.sort(order).map(row))); };
   const loose = all.filter(b => !shopOf(b)), chip = (id, l, x) => h('button', { style: x ? hue(x) : 'padding:0 15px', 'aria-pressed': String((pick ? pick.id : '') === id), onclick: () => { prefs.shop = id; savePrefs(); render(); if ($('buy-new')) $('buy-new').focus(); } }, x && sq(x), l);
   return h('div', { class: 'todo' }, listTabs(),
-    h('form', { class: 'quick', onsubmit: e => { e.preventDefault(); add(); } }, h('input', { id: 'buy-new', placeholder: pick ? 'Add to ' + pick.name : 'Milk, eggs, bread', 'aria-label': 'Add shopping', enterKeyHint: 'done', autocomplete: 'off', maxLength: 2000 }), h('button', { class: 'btn', type: 'submit' }, 'Add')),
+    h('form', { class: 'quick', onsubmit: e => { e.preventDefault(); add(); } }, h('input', { id: 'buy-new', placeholder: pick ? 'Add to ' + pick.name : 'Milk, eggs, bread', 'aria-label': 'Add shopping', enterKeyHint: 'done', autocomplete: 'off', maxLength: 2000 }), snap('Add with a photo', id => { const i = $('buy-new'), v = i ? i.value.trim() : ''; if (i) i.value = ''; buySheet({ id: uid(), name: v.slice(0, 200), shop: pick ? pick.id : '', got: 0, o: tick(), d: 0, pic: id }, true); }), h('button', { class: 'btn', type: 'submit' }, 'Add')),
     h('div', { class: 'pick stores', role: 'group', 'aria-label': 'Which store' }, shops().length > 0 && [chip('', 'Any store'), shops().map(x => chip(x.id, x.name, x))], h('button', { onclick: () => typeSheet(null, x => { prefs.shop = x.id; savePrefs(); render(); }, 'shops') }, icon('plus'), 'New store')),
     !all.length && h('p', { class: 'empty', style: 'padding-top:14px' }, shops().length ? 'Nothing to buy. Pick a store above and type what you need.' : 'Nothing to buy. Type what you need, or add your stores first to split it up.'),
     h('div', { class: 'secs' }, shops().map(x => sec(x, all.filter(b => shopOf(b) === x))), loose.length > 0 && sec(null, loose)),
     got.length > 0 && h('button', { class: 'btn alt', style: 'margin-top:18px', onclick: () => commit(got.map(b => ['buys', { ...b, d: 1 }]), 'Cleared ' + got.length) }, icon('check'), 'Clear ' + got.length + ' bought'));
 }
-function buySheet(b) {
+function buySheet(b, isNew) {
+  let pic = hasPic(b) ? b.pic : ''; const shot = photoField(pic, v => { pic = v; });
   let shop = shopOf(b) ? b.shop : ''; const name = h('input', { type: 'text', id: 'buy-name', value: b.name, maxLength: 200, autocomplete: 'off', enterKeyHint: 'done' }), pick = h('div', { class: 'pick', role: 'group', 'aria-label': 'Store' });
   const draw = () => put(pick, h('button', { style: 'padding:0 15px', 'aria-pressed': String(!shop), onclick: () => { shop = ''; draw(); } }, 'Any store'), shops().map(x => h('button', { style: hue(x), 'aria-pressed': String(shop === x.id), onclick: () => { shop = x.id; draw(); } }, sq(x), x.name)), h('button', { onclick: () => typeSheet(null, x => { shop = x.id; draw(); }, 'shops') }, icon('plus'), 'New store')); draw();
-  const save = () => { const v = name.value.trim(); if (!v) return name.focus(); d.close(); commit([['buys', { ...b, name: v, shop }]]); };
-  const d = sheet('Change shopping', h('form', { style: 'display:grid;gap:16px', onsubmit: e => { e.preventDefault(); save(); } }, h('label', {}, 'What', name), h('div', { class: 'lab' }, 'Store', pick), h('div', { class: 'menu' }, menuRow('trash', 'Take it off the list', null, () => { d.close(); commit([['buys', { ...b, d: 1 }]], 'Taken off'); }))), { foot: [h('button', { class: 'btn alt', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn', onclick: save }, 'Save')] });
+  let held = false; const save = async () => { const v = name.value.trim(); if (!v) return name.focus(); if (held) return; held = true; if (shot.wait) await shot.wait; held = false; if (!d.open) return; d.close(); commit([['buys', { ...(db.buys.find(x => x.id === b.id) || b), name: name.value.trim() || v, shop, pic: pic || undefined }]]); };
+  const d = sheet(isNew ? 'Add shopping' : 'Change shopping', h('form', { style: 'display:grid;gap:16px', onsubmit: e => { e.preventDefault(); save(); } }, h('label', {}, 'What', name), h('div', { class: 'lab' }, 'Store', pick), shot.el, !isNew && h('div', { class: 'menu' }, menuRow('trash', 'Take it off the list', null, () => { d.close(); commit([['buys', { ...b, d: 1 }]], 'Taken off'); }))), { keep: isNew, foot: [h('button', { class: 'btn alt', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn', onclick: save }, isNew ? 'Add' : 'Save')] }); if (isNew) name.focus();
 }
 function addTask(input) {
   const v = input.value.trim(); if (!v) return input.focus(); input.value = '';
@@ -1597,7 +1699,7 @@ function todoView() {
   const g = todoGroups(), sec = (t, l) => l.length ? h('section', {}, h('h2', {}, t, h('small', {}, l.filter(o => !isDone(o.it, o.day)).length || 'done')), h('div', {}, l.map(todoRow))) : null;
   const any = g.late.length + g.today.length + g.week.length + g.later.length + g.any.length;
   return h('div', { class: 'todo' }, listTabs(),
-    h('form', { class: 'quick', onsubmit: e => { e.preventDefault(); addTask($('todo-new')); $('todo-new') && $('todo-new').focus(); } }, h('input', { id: 'todo-new', placeholder: 'Buy school shoes by Friday', 'aria-label': 'New to-do', enterKeyHint: 'done', autocomplete: 'off' }), h('button', { class: 'btn', type: 'submit' }, 'Add')),
+    h('form', { class: 'quick', onsubmit: e => { e.preventDefault(); addTask($('todo-new')); $('todo-new') && $('todo-new').focus(); } }, h('input', { id: 'todo-new', placeholder: 'Buy school shoes by Friday', 'aria-label': 'New to-do', enterKeyHint: 'done', autocomplete: 'off' }), snap('Add with a photo', id => { const i = $('todo-new'), v = i ? i.value : ''; if (i) i.value = ''; edit({ task: true, title: v, pic: id }); }), h('button', { class: 'btn', type: 'submit' }, 'Add')),
     !any && h('p', { class: 'empty', style: 'padding-top:18px' }, 'Nothing to do. Type a job above, with a day or a name if you like.'),
     h('div', { class: 'secs' }, sec('Overdue', g.late), sec('Today', g.today), sec('Next 7 days', g.week), sec('Later', g.later), sec('Any time', g.any)),
     g.done.length > 0 && h('details', { style: 'padding-top:20px' }, h('summary', { style: 'min-height:44px;cursor:pointer;font-weight:600' }, 'Done (' + g.done.length + ')'), g.done.slice(0, 60).map(todoRow)));
@@ -1656,6 +1758,7 @@ function detail(o) {
   const wait = until(it, o.day), age = turns(it, o.day);
   const d = sheet(it.title, [
     wait && h('p', { class: 'count' }, wait[0], wait[1] && h('small', {}, wait[1])),
+    hasPic(it) && h('button', { class: 'shot', 'aria-label': 'See the photo', onclick: () => seePhoto(it.pic, it.title) }, pics.img(it.pic, it.title)),
     h('div', { class: 'facts' },
       h('div', {}, icon('month'), h('span', {}, when)),
       age && h('div', {}, icon('cake'), h('span', {}, 'Turns ' + age)),
@@ -1686,11 +1789,11 @@ function edit(o = {}) {
   const slot = () => { const n = o.day ?? (prefs.view === 'todo' ? today() : sel); return { day: n, t: n === today() ? Math.min(1380, Math.ceil((nowMin() + 1) / 60) * 60) : 540 }; };
   const s0 = slot();
   let d = o.draft ? o.draft.d : src ? {
-    k: src.k, title: src.title, day: o.plan ? o.plan.day : o.copy ? (o.day ?? (src.date ? toDay(src.date) : null)) : occDay || null, allDay: o.plan ? false : src.t == null, t: o.plan ? o.plan.t : src.t ?? s0.t, dur: o.plan && src.t == null ? 30 : src.dur, days: src.days, who: whoOf(src), place: src.place || '', notes: src.notes || '', rep: src.rep ? { ...src.rep } : null, rem: src.rem, cat: typeOf(src) ? src.cat : '', pv: !!src.pv
-  } : { k: prefs.view === 'todo' && o.day == null ? 'task' : 'event', title: '', day: prefs.view === 'todo' && o.day == null ? null : s0.day, allDay: prefs.view === 'todo' && o.day == null, t: o.t ?? s0.t, dur: o.dur || 60, days: 1, who: o.who || [], place: '', notes: '', rep: null, rem: null, cat: '', pv: false };
+    k: src.k, title: src.title, day: o.plan ? o.plan.day : o.copy ? (o.day ?? (src.date ? toDay(src.date) : null)) : occDay || null, allDay: o.plan ? false : src.t == null, t: o.plan ? o.plan.t : src.t ?? s0.t, dur: o.plan && src.t == null ? 30 : src.dur, days: src.days, who: whoOf(src), place: src.place || '', notes: src.notes || '', rep: src.rep ? { ...src.rep } : null, rem: src.rem, cat: typeOf(src) ? src.cat : '', pv: !!src.pv, pic: hasPic(src) ? src.pic : ''
+  } : { k: prefs.view === 'todo' && o.day == null ? 'task' : 'event', title: o.title || '', pic: o.pic || '', day: prefs.view === 'todo' && o.day == null ? null : s0.day, allDay: prefs.view === 'todo' && o.day == null, t: o.t ?? s0.t, dur: o.dur || 60, days: 1, who: o.who || [], place: '', notes: '', rep: null, rem: null, cat: '', pv: false };
   if (d.k === 'event' && d.day == null) d.day = s0.day;
   const def = JSON.parse(JSON.stringify(d)), touched = new Set(o.draft ? o.draft.touched : o.copy ? ['*'] : []); let exact = !isNew || !!o.copy || !!(o.draft && o.draft.exact), read = null, saved = false;
-  const touch = k => { touched.add(k); paint(); };
+  const touch = k => { touched.add(k); paint(); }; const shot = photoField(d.pic, v => { d.pic = v; keep(); }); let held = false;
   const F = {};
   const inp = (id, props) => (F[id] = h(props.tag || 'input', { id: 'ed-' + id, ...props }));
   const kindSeg = h('div', { class: 'seg2', role: 'group', 'aria-label': 'Event or to-do' }, [['event', 'Event'], ['task', 'To-do']].map(([k, l]) => h('button', { 'data-k': k, onclick: () => { d.k = k; if (k === 'event' && d.day == null) d.day = s0.day; if (k === 'task' && !touched.has('time') && (!read || read.t == null) && o.t == null) d.allDay = true; touched.add('k'); paint(); } }, l)));
@@ -1728,7 +1831,7 @@ function edit(o = {}) {
   const keep = () => { if (!demo) store.set('draft', { d, touched: [...touched], exact, id: orig ? orig.id : null, occDay, isNew }); };
   function paint() {
     const task = d.k === 'task', on = d.day != null; kindSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === d.k)));
-    hasDay.hidden = !task; hasDay.lastChild.checked = on; dayBits.hidden = repBits.hidden = !on; allDay.lastChild.checked = d.allDay;
+    shot.el.hidden = !task && !d.pic; hasDay.hidden = !task; hasDay.lastChild.checked = on; dayBits.hidden = repBits.hidden = !on; allDay.lastChild.checked = d.allDay;
     if (on) {
       date.value = toIso(d.day); dateL.firstChild.textContent = d.allDay && !task ? 'From' : 'Day'; lastL.hidden = !d.allDay || task; last.min = date.value; last.value = toIso(d.day + d.days - 1);
       t1L.hidden = t2L.hidden = d.allDay; whenRow.className = d.allDay ? 'two' : 'three'; t1.value = hhmm(d.t); t2.value = hhmm(d.t + d.dur); over.hidden = d.allDay || d.t + d.dur <= 1440; over.textContent = 'Ends ' + fmtDay(d.day + Math.floor((d.t + d.dur - 1) / 1440)) + '.';
@@ -1755,14 +1858,16 @@ function edit(o = {}) {
   async function done() {
     const text = title.value.trim(), nm = !exact && read && read.found ? read.title || text : text;
     if (!nm) { err.hidden = false; title.focus(); return; }
-    const on = d.day != null, rec = { k: d.k, title: nm, date: on ? toIso(d.day) : null, t: on && !d.allDay ? d.t : null, dur: d.dur, days: d.k === 'task' || !d.allDay ? 1 : d.days, who: d.who, place: d.place.trim(), notes: d.notes.trim(), rep: on ? d.rep : null, rem: on ? d.rem : null, cat: typeOf(d) ? d.cat : orig && orig.cat ? '-' : undefined };
+    if (held) return; if (shot.wait) { held = true; await shot.wait; held = false; if (!dlg.open) return; }
+    const on = d.day != null, rec = { k: d.k, title: nm, date: on ? toIso(d.day) : null, t: on && !d.allDay ? d.t : null, dur: d.dur, days: d.k === 'task' || !d.allDay ? 1 : d.days, who: d.who, place: d.place.trim(), notes: d.notes.trim(), rep: on ? d.rep : null, rem: on ? d.rem : null, cat: typeOf(d) ? d.cat : orig && orig.cat ? '-' : undefined, pic: d.pic || (orig && orig.pic ? '-' : undefined) };
     if (typeOf(rec) && !typeShown(typeOf(rec))) { prefs.hideTypes = prefs.hideTypes.filter(x => x !== rec.cat); savePrefs(); } // never save something and not show it
     if (rec.rep && rec.rep.f === 'w' && isNew) { let x = d.day; for (let i = 0; i < 7 && !rec.rep.by.includes(weekday(x)); i++) x++; rec.date = toIso(x); }
     if (rec.rep && rec.rep.until && rec.rep.until < rec.date) rec.rep = { ...rec.rep, until: rec.date };
     if (isNew) { saved = true; dlg.close(); if (on && prefs.view !== 'todo') sel = toDay(rec.date); commit([['items', blank({ ...rec, ...(d.pv ? { pv: 1 } : {}) })]], rec.date ? 'Added to ' + fmtDay(toDay(rec.date)) : 'Added to your to-dos'); return; }
     if (!!orig.pv !== d.pv) { // it moves between the shared calendar and this device, so it becomes a new item and the old one is wiped
       const was = db.items.find(i => i.id === orig.id) || orig, full = !was.date || !rec.date ? { ...was, ...rec } : editRecs(was, occDay || toDay(was.date), rec, 'all')[0][1], kin = /^bdayx?-/.exec(was.id); delete full.pv;
-      saved = true; dlg.close(); return commit([['items', { ...was, title: 'Deleted', place: '', notes: '', who: [], d: 1 }], ['items', { ...full, id: (kin ? kin[0] : '') + uid(), ...(d.pv ? { pv: 1 } : {}) }]], d.pv ? 'Now private' : sync.cfg ? 'Now shared with the group' : 'No longer private');
+      if (hasPic(full)) full.pic = await pics.copy(full.pic); if (!dlg.open) return;
+      saved = true; dlg.close(); return commit([['items', { ...was, title: 'Deleted', place: '', notes: '', who: [], ...(was.pic ? { pic: '-' } : {}), d: 1 }], ['items', { ...full, id: (kin ? kin[0] : '') + uid(), ...(d.pv ? { pv: 1 } : {}) }]], d.pv ? 'Now private' : sync.cfg ? 'Now shared with the group' : 'No longer private');
     }
     let sc = 'all';
     if (orig.rep) {
@@ -1775,7 +1880,7 @@ function edit(o = {}) {
   }
   const more = h('div', { style: 'display:grid;gap:16px', hidden: isNew && !o.copy && !(o.draft && (d.rep || d.place || d.notes || d.rem != null)) }, repBits, h('label', {}, 'Place', place), h('label', {}, 'Reminder', rem), remHint, h('label', {}, 'Notes', notes));
   const moreBtn = h('button', { class: 'btn alt', hidden: !more.hidden, onclick: () => { more.hidden = false; moreBtn.hidden = true; more.scrollIntoView({ block: 'nearest' }); } }, icon('plus'), 'Repeat, place, reminder or notes');
-  const form = h('form', { style: 'display:contents', onsubmit: e => { e.preventDefault(); done(); } }, kindSeg, h('div', { class: 'big' }, title), err, readBox, hasDay, dayBits, clash, h('div', { class: 'lab' }, 'Who for', who), h('div', { class: 'lab' }, 'Type', kind), privSw, privHint, moreBtn, more, h('button', { type: 'submit', hidden: true, tabIndex: -1 }));
+  const form = h('form', { style: 'display:contents', onsubmit: e => { e.preventDefault(); done(); } }, kindSeg, h('div', { class: 'big' }, title), err, readBox, hasDay, dayBits, clash, shot.el, h('div', { class: 'lab' }, 'Who for', who), h('div', { class: 'lab' }, 'Type', kind), privSw, privHint, moreBtn, more, h('button', { type: 'submit', hidden: true, tabIndex: -1 }));
   const dlg = sheet(isNew ? 'Add' : 'Edit', form, { keep: true, foot: [h('button', { class: 'btn alt', onclick: () => dlg.close() }, 'Cancel'), h('button', { class: 'btn', onclick: done }, isNew ? 'Add' : 'Save')], onclose: () => store.del('draft') });
   if (!exact && title.value) understand(); else paint();
   if (isNew) title.focus();
@@ -2320,7 +2425,9 @@ const sync = (() => {
         if ((r.status === 409 || r.status === 422) && n < 7) { etag = null; await new Promise(z => setTimeout(z, 200 + Math.random() * 400 * (n + 1))); continue; } // someone else saved first: merge again
         throw new Halt(r.status);
       }
+      const c = cfg; await pics.up(c, call, s => new Halt(s), () => again || cfg !== c);
       last = Date.now(); store.set('synced', last); tries = 0; say('ok');
+      pics.down(c, call, () => cfg === c && !demo); await pics.sweep(c, call, async () => { await pull(c); return remote; });
     } catch (e) {
       if (e instanceof TypeError) say('off'); else say('bad', e.message);
       const fixed = e.code === 401 || e.code === 403 || e.code === 404; tries++; if (!fixed) timer = setTimeout(run, Math.min(300, 10 * 2 ** tries) * 1000);
@@ -2600,13 +2707,13 @@ function files() {
         if (/BEGIN:VCALENDAR/.test(text)) {
           const items = cleanDb({ items: fromIcs(text, who) }).items; if (!items.length) { out.textContent = 'No events found in that file.'; return; }
           commit(items.map(i => ['items', i]), 'Added ' + items.length + (items.length === 1 ? ' event' : ' events')); out.textContent = 'Added ' + items.length + ' from ' + f.name + '. Importing the same file again updates them, it doesn’t double up.';
-        } else { const x = JSON.parse(text); if (!Array.isArray(x.items)) throw 0; db = merge(db, cleanDb(x)); if (Array.isArray(x.mine)) db.items = mergeList('items', db.items, asPrivate(x.mine)); seen(); save(); render(); draw(); out.textContent = 'Backup brought in.'; toast('Backup brought in'); }
+        } else { const x = JSON.parse(text); if (!Array.isArray(x.items)) throw 0; db = merge(db, cleanDb(x)); if (Array.isArray(x.mine)) db.items = mergeList('items', db.items, asPrivate(x.mine)); if (x.photos && typeof x.photos === 'object') for (const [id, t] of Object.entries(x.photos)) try { await pics.restore(id, t); } catch (e) { /* one bad photo doesn't stop the rest */ } seen(); save(); render(); draw(); out.textContent = 'Backup brought in.'; toast('Backup brought in'); }
       } catch (e) { out.textContent = 'That file isn’t a calendar (.ics) or a backup from this app.'; }
     }
   });
   draw(); const day = toIso(today());
   sheet('Import and back up', [h('div', { class: 'lab' }, 'Bring in a calendar file. Who is it for?', pick), h('button', { class: 'btn', onclick: () => file.click() }, 'Choose a file'), file, out, h('p', { class: 'hint' }, 'In Google Calendar on a computer: Settings, Import and export, Export. Unzip it and choose the .ics file here.'),
-    PREVIEW ? null : h('div', { class: 'menu' }, menuRow('file', 'Save a backup', live().some(i => i.pv) ? 'Includes your private events' : null, () => { const all = JSON.parse(canon({ ...db, devices: [] })), mine = privates(db); giveFile('calendar-backup-' + day + '.json', JSON.stringify(mine.length ? { ...all, mine } : all, null, 1), 'application/json'); }), menuRow('month', 'Export as a calendar file', null, () => giveFile('calendar-' + day + '.ics', toIcs(live().filter(i => i.k === 'event' && !i.pv), db.people), 'text/calendar')))]);
+    PREVIEW ? null : h('div', { class: 'menu' }, menuRow('file', 'Save a backup', live().some(i => i.pv) ? 'Includes your private events' : null, async () => { const all = JSON.parse(canon({ ...db, devices: [] })), mine = privates(db), ids = pics.refs(db); if (mine.length) all.mine = mine; if (ids.size) { all.photos = {}; for (const id of ids) { const r = await pics.get(id); if (r) all.photos[id] = pics.to64(r.b); } } giveFile('calendar-backup-' + day + '.json', JSON.stringify(all, null, 1), 'application/json'); }), menuRow('month', 'Export as a calendar file', null, () => giveFile('calendar-' + day + '.ics', toIcs(live().filter(i => i.k === 'event' && !i.pv), db.people), 'text/calendar')))]);
 }
 function printMonth() {
   const p = parts(sel), f = dayOf(p.y, p.m, 1), a = weekStart(f, prefs.first), weeks = Math.ceil((f + monthDays(p.y, p.m) - a) / 7), all = occs(a, a + weeks * 7 - 1).filter(o => !o.it.pv); // it goes on the fridge
@@ -2703,7 +2810,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && to
     if (d && d.d && (d.isNew ? d.d.title : true)) { const it = d.id && db.items.find(i => i.id === d.id && !i.d); if (d.isNew) edit({ draft: d }); else if (it) edit({ o: { it, day: d.occDay }, draft: d }); }
     else if (location.search === '?add') { history.replaceState(null, '', location.pathname); edit(); }
   }
-  remind();
+  remind(); setTimeout(() => pics.tidy(), 6000);
 }
 </script>
 </body>
