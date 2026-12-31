@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Planning Calendar</title>
-<meta name="claude:search" content="Planning Calendar: a shared group calendar and planner app with month, week, day and to-do views. Each person has a colour, and the day view gives everyone their own lane so you can see who is busy. Type or say what is on and it works out the days and times, set repeats, tick off to-dos, and find a time when everyone is free. Red tear-off wall calendar look. Also known as a family organiser or household scheduler.">
+<meta name="claude:search" content="Planning Calendar: a shared group calendar and planner app with month, week, day and to-do views. Each person has a colour, and the day view gives everyone their own lane so you can see who is busy. Type or say what is on and it works out the days and times, set repeats and tick off to-dos. Red tear-off wall calendar look. Also known as a family organiser or household scheduler.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A shared group planning calendar that works offline.">
 <meta name="theme-color" content="#cd2e23" media="(prefers-color-scheme: light)">
@@ -332,8 +332,6 @@ label.row input { width: 24px; height: 24px; margin: 0 6px 0 0; accent-color: va
 .pal { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .pal button { height: 52px; border-radius: 12px; background: var(--c); color: var(--on); display: grid; place-items: center; font-weight: 600; font-size: 15px; }
 .pal [aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ink); }
-.slot { display: flex; flex-wrap: wrap; gap: 8px; }
-.slot button { min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--soft); font-weight: 600; }
 .months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .months button { min-height: 48px; border-radius: 10px; background: var(--soft); text-align: center; font-weight: 600; }
 .months [aria-pressed=true] { background: var(--red); color: #fff; }
@@ -1358,7 +1356,6 @@ function head() {
     nav && h('button', { class: 'ico', 'aria-label': 'Next ' + v, onclick: () => step(1) }, icon('next')),
     nav && wide() && h('button', { class: 'pill', onclick: () => go(null, today()) }, 'Today'),
     h('div', { class: 'views' }, VIEWS.map(([k, l]) => h('button', { 'aria-current': v === k ? 'page' : null, onclick: () => go(k) }, l))),
-    h('button', { class: 'ico wide', 'aria-label': 'Find a time', title: 'Find a time', onclick: () => findTime() }, icon('clock')),
     h('button', { class: 'ico wide', 'aria-label': 'Search', title: 'Search', onclick: search }, icon('search')),
     s && wide() && h('button', { class: 'ico', 'aria-label': s.text, title: s.text, onclick: share }, icon(s.icon)),
     h('button', { class: 'ico', 'aria-label': 'Menu', onclick: menu }, icon('menu')),
@@ -1635,7 +1632,7 @@ function todoRow(o) {
   const it = o.it, fin = isDone(it, o.day), w = whoOf(it), late = !fin && it.date && !it.rep && o.day < today();
   const bits = [it.pv && 'Private', it.date && relDay(o.day) + (it.t != null ? ', ' + fmtTime(it.t) : ''), it.rep && repText(it), w.length ? names(it) : ''].filter(Boolean);
   return h('div', { class: 'row' + (fin ? ' fin' : '') }, tickBox(it, o.day), h('button', { class: 'go', onclick: () => detail(o) }, h('strong', {}, it.title), bits.length && h('em', { class: late ? 'late' : null }, bits.join(' · '))),
-    h('span', { class: 'ends' }, thumb(it), !fin && it.t == null && h('button', { class: 'ico', 'aria-label': 'Find a time for ' + it.title, title: 'Give it a time', onclick: () => planTask(it, o.day) }, icon('clock'))));
+    h('span', { class: 'ends' }, thumb(it), !fin && it.t == null && h('button', { class: 'ico', 'aria-label': 'Give a time to ' + it.title, title: 'Give it a time', onclick: () => planTask(it, o.day) }, icon('clock'))));
 }
 function planTask(it, day) {
   const from = Math.max(today(), it.date ? day : 0), f = findTimes(live(), it.who, { start: from, days: 7, dur: 30, from: 540, to: 1200 })[0];
@@ -2140,7 +2137,7 @@ function addHere(clause) {
   });
 }
 function planHere(text, ctx = {}) {
-  const need = { reply: 'I can’t help with that one. I can add, move and cancel things, find a free time, and tell you what’s on.', changes: [] };
+  const need = { reply: 'I can’t help with that one. I can add, move and cancel things, and tell you what’s on.', changes: [] };
   const tidy = text.replace(/\b(dr|mr|mrs|ms|st)\.\s/gi, '$1 ').replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/([a-z\d])[.!]\s+/gi, '$1\n').replace(/([?])\s+/g, '$1\n');
   const out = { changes: [], replies: [], ref: null }; let c = { ...ctx }, added = 0;
   for (const raw of tidy.split(/\n+|;|,?\s+(?:and then|then|also)\s+/i)) {
@@ -2261,8 +2258,8 @@ function planner(talk) {
     };
     pending = save;
   }
-  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Tell me what’s on, or ask me to move, cancel or find a time for something. You check it before anything is saved.'),
-    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Find an hour for a group lunch next weekend', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Find an hour for lunch this weekend']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))));
+  const intro = h('div', { class: 'intro' }, h('p', {}, ai.key ? 'Tell me what’s on, all at once if you like. I’ll work out the days and times, and you check it before anything is saved.' : 'Tell me what’s on, or ask me to move or cancel something. You check it before anything is saved.'),
+    h('div', { class: 'egs' }, (ai.key ? ['Move swimming to Thursday this week', 'Cancel yoga next week', 'What’s on tomorrow?'] : ['Swimming every Tuesday 4pm and dentist Friday 10:30am', 'What’s on this week?', 'Move dentist to Monday 2pm']).map(t => h('button', { onclick: () => { box.value = t; grow(); box.focus(); } }, t))));
   log.append(intro);
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
   const fit = () => { const v = visualViewport, gap = Math.max(0, innerHeight - v.height - v.offsetTop); d.style.marginBottom = gap > 80 ? gap + 'px' : ''; d.style.maxHeight = gap > 80 ? v.height - 12 + 'px' : ''; };
@@ -2274,22 +2271,6 @@ function planner(talk) {
 function connect() {
   const d = sheet('Claude', [h('p', { class: 'stat' }, icon('check'), 'Claude is connected on this device.'), h('p', {}, 'Claude gets what you type, plus names, event types, the shopping list and upcoming events with places. Never notes or private events.'),
     h('button', { class: 'btn alt', onclick: () => { store.del('aikey'); d.close(); toast('Claude disconnected'); } }, 'Disconnect Claude')]);
-}
-
-/* ---------- Find a time ---------- */
-function findTime() {
-  const f = prefs.find; let who = people().filter(shown).map(p => p.id); if (who.length === people().length) who = [];
-  const pick = h('div', { class: 'pick' }), out = h('div', { style: 'display:grid;gap:14px', 'aria-live': 'polite' }), S = (id, l, opts, v, fn) => { const s = h('select', { id: 'ft-' + id, onchange: () => { fn(s.value); savePrefs(); draw(); } }, opts.map(([k, t]) => h('option', { value: k }, t))); s.value = v; return h('label', {}, l, s); };
-  const hours = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [(a + i) * 60, fmtTime((a + i) * 60)]);
-  function draw() {
-    pick.replaceChildren(h('button', { class: 'fam', style: 'padding-left:15px', 'aria-pressed': String(!who.length), onclick: () => { who = []; draw(); } }, 'Everyone'), ...people().map(p => h('button', { style: css(p), 'aria-pressed': String(who.includes(p.id)), onclick: () => { who = who.includes(p.id) ? who.filter(x => x !== p.id) : [...who, p.id]; if (who.length === people().length) who = []; draw(); } }, pip(p), p.name)));
-    const ids = who.length ? who : people().map(p => p.id), r = findTimes(live(), ids, { start: today(), days: f.days, dur: f.dur, from: f.from, to: Math.max(f.to, f.from + f.dur), weekend: f.wk });
-    out.replaceChildren(...(r.length ? r.slice(0, 14).map(({ day, gaps }) => h('div', { style: 'display:grid;gap:6px' }, h('strong', {}, relDay(day) + (holiday(day) ? ', ' + holiday(day) : '')), h('div', { class: 'slot' }, gaps.map(g => h('button', { onclick: () => { d.close(); edit({ day, t: g[0], dur: f.dur, who }); } }, fmtRange(g[0], g[1] - g[0])))))) : [h('p', {}, 'No gap that long. Try a shorter time, wider hours or fewer people.')]));
-  }
-  const d = sheet('Find a time', [h('div', { class: 'lab' }, 'Who needs to be free', pick),
-    h('div', { class: 'two' }, S('dur', 'For how long', [[30, '30 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours'], [480, 'A whole day (8 hours)']], f.dur, v => { f.dur = +v; }), S('days', 'Looking ahead', [[7, '1 week'], [14, '2 weeks'], [28, '4 weeks'], [56, '8 weeks']], f.days, v => { f.days = +v; }), S('from', 'Not before', hours(5, 20), f.from, v => { f.from = +v; }), S('to', 'Finished by', hours(9, 23), f.to, v => { f.to = +v; })),
-    S('wk', 'Days', [['any', 'Any day'], ['week', 'Weekdays only'], ['end', 'Weekends only']], f.wk, v => { f.wk = v; }), out]);
-  draw();
 }
 
 /* ---------- Search ---------- */
@@ -2660,7 +2641,7 @@ function reminders() {
 function menu() {
   const act = fn => () => { d.close(); fn(); };
   const d = sheet('Menu', h('div', { class: 'menu' },
-    menuRow('clock', 'Find a time', null, act(() => findTime())), menuRow('search', 'Search', null, act(search)), menuRow('cart', 'Shopping list', null, act(openShopping)), menuRow('people', 'Group members', null, act(family)), menuRow('tag', 'Event types', null, act(kinds)), menuRow('cake', 'Birthdays from contacts', null, act(birthdays)),
+    menuRow('search', 'Search', null, act(search)), menuRow('cart', 'Shopping list', null, act(openShopping)), menuRow('people', 'Group members', null, act(family)), menuRow('tag', 'Event types', null, act(kinds)), menuRow('cake', 'Birthdays from contacts', null, act(birthdays)),
     !PREVIEW && menuRow('bell', 'Reminders', null, act(reminders)),
     menuRow('share', 'Share with group', null, act(share)),
     !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', null, act(install)),
