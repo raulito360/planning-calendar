@@ -71,7 +71,15 @@ header :focus-visible, .welcome :focus-visible { outline-color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 #app { height: var(--full, 100%); padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); display: grid; grid-template: "head" auto "note" auto "sub" auto "main" 1fr "ask" auto "tabs" auto / 1fr; }
-header { grid-area: head; background: var(--red); color: var(--on-red); padding: calc(var(--sat) + 8px) 16px 10px; }
+header { grid-area: head; background: var(--head, var(--red)); color: var(--on-red); padding: calc(var(--sat) + 8px) 16px 10px; }
+[data-scene] header::after { content: ""; display: block; height: 46px; margin: 8px -20px -10px; background: var(--art) 50% 100% repeat-x; }
+@media (max-height: 520px) { [data-scene] header::after { display: none; } }
+[data-px] :is(.btn, .chip, .pill, .pip, .sq, .views, .views button, .seg2, .seg2 button, .pick button, .quick input, .askbar > *, .tabs .add, .cell > b, .num b, .tick::before, .round) { border-radius: 4px; }
+[data-px] .tick::before { border-radius: 3px; }
+.burst { position: fixed; z-index: 60; width: 18px; height: 18px; margin: -9px; pointer-events: none; background: center / contain no-repeat; }
+.scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 4px; }
+.scenes button { height: 84px; border-radius: 12px; background: var(--art1) 50% 100% repeat-x var(--c); color: #fff; font-weight: 600; font-size: 14.5px; line-height: 1.15; text-align: center; padding: 8px 4px 48px; display: grid; place-items: center; }
+.scenes [aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ink); }
 .bar { display: flex; align-items: center; gap: 2px; min-height: 44px; }
 .bar h1 { flex: 1; }
 .title { font: 700 clamp(21px, 6.9vw, 27px)/1.05 var(--display); white-space: nowrap; min-height: 44px; padding: 0; letter-spacing: -.01em; }
@@ -458,13 +466,61 @@ dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-display: block; src: url(fonts/atkinson.woff2) format("woff2"); }
 </style>
 <script>
+/* Picture themes, all drawn here. Each has its colours by day and by night, a strip of scenery for the header
+   (it repeats sideways) and a little shape that bursts out when something is ticked off.
+   Colours: main, header chips, coloured text, page, soft, lines, then the header if it isn't the main colour. */
+const SCENES = (() => {
+  const px = (rows, pal, s, x, y) => rows.map((r, j) => [...r].map((c, i) => pal[c] ? '<rect x="' + (x + i * s) + '" y="' + (y + j * s) + '" width="' + (s + .05) + '" height="' + (s + .05) + '" fill="' + pal[c] + '"/>' : '').join('')).join('');
+  const c = (x, y, r, f, o = '') => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"' + o + '/>', d = (p, f, o = '') => '<path d="' + p + '" fill="' + f + '"' + o + '/>', line = (p, col, w) => '<path d="' + p + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round"/>';
+  const flower = (x, y, r, f, m, n = 5) => Array.from({ length: n }, (_, i) => c((x + Math.sin(i * 2 * Math.PI / n) * r * .62).toFixed(1), (y - Math.cos(i * 2 * Math.PI / n) * r * .62).toFixed(1), (r * (n > 5 ? .34 : .46)).toFixed(1), f)).join('') + c(x, y, r * .32, m);
+  const stem = (x, y, col = '#7cc08a') => line('M' + x + ' 46Q' + (x + 3) + ' ' + (y + 12) + ' ' + x + ' ' + y, col, 1.8), leaf = (x, y, a, f) => '<ellipse cx="' + x + '" cy="' + y + '" rx="5.500" ry="2.400" fill="' + f + '" transform="rotate(' + a + ' ' + x + ' ' + y + ')"/>';
+  const fish = (x, y, f, g) => d('M' + (x + 9) + ' ' + y + 'l8 -5v10z', g) + '<ellipse cx="' + x + '" cy="' + y + '" rx="11" ry="6.500" fill="' + f + '"/>' + d('M' + (x - 1) + ' ' + (y - 6.4) + 'q4 6.400 0 12.800h3.500q4 -6.400 0 -12.800z', g) + c(x - 6, y - 1.5, 1.3, '#14222a');
+  const palm = (x, h) => line('M' + x + ' 45Q' + (x + 3) + ' ' + (45 - h / 2) + ' ' + (x - 1) + ' ' + (45 - h), '#220a2c', 2.4) + [[-11, 3], [-9, -5], [0, -8], [9, -5], [11, 3]].map(([a, b]) => line('M' + (x - 1) + ' ' + (45 - h) + 'q' + a * .5 + ' ' + (b - 5) + ' ' + a + ' ' + b, '#220a2c', 2.2)).join('');
+  const bug = [['..#..#..', '...##...', '.######.', '##.##.##', '########', '#.#..#.#', '..#..#..'], ['...##...', '.######.', '########', '#..##..#', '########', '.#.##.#.', '#.#..#.#'], ['#......#', '.#.##.#.', '.######.', '##.##.##', '.######.', '..####..', '.##..##.']];
+  const coin = (x, y, s = 2) => px(['.yyy.', 'ywyyo', 'ywyyo', 'ywyyo', '.ooo.'], { y: '#ffd23e', w: '#fff3b8', o: '#d98b12' }, s, x, y), heart = ['.#.#.', '#####', '#####', '.###.', '..#..'];
+  const brick = (x, y) => '<rect x="' + x + '" y="' + y + '" width="14" height="10" fill="#c65a2e"/>' + d('M' + x + ' ' + (y + 4.4) + 'h14v1.200h-14zM' + (x + 6.4) + ' ' + y + 'h1.200v5h-1.200zM' + (x + 2.4) + ' ' + (y + 5) + 'h1.200v5h-1.200zM' + (x + 10.4) + ' ' + (y + 5) + 'h1.200v5h-1.200z', '#7e3112');
+  const ground = (n, top, a, b) => Array.from({ length: n }, (_, i) => '<rect x="' + i * 8 + '" y="' + (top + 6) + '" width="8.050" height="20" fill="' + (i % 3 ? '#8a5a34' : '#7a4e2c') + '"/><rect x="' + i * 8 + '" y="' + top + '" width="8.050" height="' + (i % 2 ? 9 : 6) + '" fill="' + (i % 3 === 1 ? b : a) + '"/><rect x="' + (i * 8 + (i * 5) % 6) + '" y="' + (top + 12) + '" width="2.500" height="2.500" fill="#a9764b"/>').join('');
+  const cube = (x, y, k) => ({ stone: ['#9a9a9a', '#7d7d7d', '#b5b5b5'], ore: ['#9a9a9a', '#38c5c9', '#b5b5b5'], wood: ['#a9793f', '#7d5527', '#c4935a'], glow: ['#e9a93a', '#fff0a8', '#ffd06b'] })[k].map((f, i) => '<rect x="' + (x + [0, 3, 0][i]) + '" y="' + (y + [0, 5, 0][i]) + '" width="' + [14, 4, 14][i] + '" height="' + [14, 4, 2][i] + '" fill="' + f + '"/>' + (i === 1 ? '<rect x="' + (x + 9) + '" y="' + (y + 9) + '" width="3" height="3" fill="' + f + '"/>' : '')).join('');
+  return {
+    blossom: { name: 'Blossom', day: ['#a93a68', '#852a50', '#a02f60', '#fff8fa', '#fbeaf0', '#f0d5de'], night: ['#6e2745', '#541b33', '#ffa3c4', '#1c1216', '#2a1b21', '#432b35'], w: 340,
+      art: line('M-6 34Q50 44 104 30T214 32T346 34', '#4d2231', 4) + line('M70 38Q92 22 118 14M196 30Q222 26 246 10M284 37Q296 26 312 22', '#4d2231', 2.4) + [[84, 33, 30], [150, 24, -30], [232, 24, 20], [300, 24, -20], [32, 41, 12]].map(l => leaf(...l, '#8fc98d')).join('') + [[22, 31, 10], [58, 37, 7], [104, 20, 11], [128, 31, 8], [120, 11, 6], [176, 28, 12], [208, 36, 7], [230, 17, 9], [250, 9, 6], [262, 33, 11], [314, 20, 9], [292, 37, 6]].map(([x, y, r], i) => flower(x, y, r, ['#ffd3e2', '#fff1f5', '#ffb0cc'][i % 3], '#f4c04d')).join(''),
+      bit: flower(8, 8, 8, '#ff9dc0', '#f4c04d') },
+    meadow: { name: 'Wildflowers', day: ['#2f6a4a', '#225038', '#28603f', '#fafcf5', '#eef4e3', '#d9e2c9'], night: ['#1f4a35', '#163727', '#8fd6ac', '#131814', '#1d251f', '#303b32'], w: 320,
+      art: Array.from({ length: 54 }, (_, i) => line('M' + (i * 6 + 1) + ' 46q' + ((i * 7) % 5 - 2) + ' -' + (6 + (i * 11) % 9) + ' ' + ((i * 5) % 7 - 3) + ' -' + (9 + (i * 13) % 11), ['#5fae74', '#8ccf8b', '#4a9563'][i % 3], 1.8)).join('') + [[18, 18, 9, 0], [44, 27, 7, 1], [70, 12, 8, 2], [96, 24, 9, 0], [122, 16, 7, 3], [150, 26, 8, 1], [176, 12, 9, 0], [204, 24, 7, 2], [228, 15, 8, 3], [254, 26, 9, 1], [280, 14, 8, 0], [304, 25, 7, 2]].map(([x, y, r, k]) => stem(x, y) + (k === 0 ? flower(x, y, r, '#ff6b57', '#40211c', 4) : k === 1 ? flower(x, y, r, '#fff', '#ffcf3f', 9) : k === 2 ? flower(x, y, r, '#8fb2ff', '#ffe58a', 6) : flower(x, y, r, '#ffd447', '#b86a1b', 9))).join(''),
+      bit: flower(8, 8, 8, '#ffd447', '#b86a1b', 9) },
+    reef: { name: 'Reef', day: ['#0b6480', '#084c62', '#0a5d77', '#f5fcfd', '#e3f3f6', '#c9e2e7'], night: ['#0b4558', '#073241', '#7fd0ea', '#0e171a', '#17252a', '#28393f'], w: 340,
+      art: d('M0 40Q40 34 90 39T200 38T340 40V46H0z', '#e9cf97') + [20, 28, 36, 206, 214].map((x, i) => line('M' + x + ' 42q-5 -7 0 -14t0 -' + (10 + i * 2 % 7), ['#3fbf8d', '#69d6a2'][i % 2], 3)).join('') + [[86, '#ff7b6b'], [276, '#ff9ec2']].map(([x, f]) => line('M' + x + ' 42V26M' + x + ' 36q-9 -1 -9 -12M' + x + ' 34q9 -1 9 -14M' + x + ' 28q-4 -3 -4 -9', f, 4)).join('') + d('M150 42q0 -12 13 -12t13 12z', '#f0a83c') + d('M157 42q0 -8 6 -11q6 3 6 11z', '#ffc866') + fish(126, 14, '#ff9a3d', '#fff') + fish(244, 22, '#ffd84d', '#3a62c9') + fish(312, 12, '#ff7fa8', '#fff') + fish(54, 20, '#8fe0ff', '#fff') + [[108, 8, 2], [104, 2, 1.4], [228, 12, 2.2], [186, 16, 3], [190, 8, 1.8], [296, 5, 1.8], [10, 12, 2.4]].map(([x, y, r]) => c(x, y, r, 'none', ' stroke="#c9f3ff" stroke-width="1.2"')).join(''),
+      bit: c(8, 8, 6.5, '#9fe6fb', ' fill-opacity=".45" stroke="#3aa8cc" stroke-width="1.5"') + c(6, 6, 1.6, '#fff') },
+    space: { name: 'Deep space', day: ['#2b2a6b', '#45449a', '#3a389a', '#f9f9fe', '#ededf8', '#d9d9ec'], night: ['#3a3890', '#34336b', '#b3b0ff', '#0d0d18', '#181828', '#2c2c44', '#1a1947'], w: 360,
+      art: Array.from({ length: 46 }, (_, i) => c((i * 67) % 360, (i * 29) % 44 + 1, [.7, 1.1, .8, 1.6][i % 4], ['#fff', '#cfd4ff', '#ffe9b8'][i % 3])).join('') + c(64, 24, 13, '#f2a65a') + d('M52 19q12 5 24 0l1 4q-13 6 -26 0zM52 29q12 5 24 0l-2 4q-10 4 -20 0z', '#d97b38') + '<ellipse cx="64" cy="24" rx="22" ry="5" fill="none" stroke="#ffe0ad" stroke-width="2.4" transform="rotate(-16 64 24)"/>' + c(218, 30, 10, '#6fd0c4') + c(214, 27, 3, '#4aa79c') + c(222, 34, 2, '#4aa79c') + c(300, 12, 6, '#e3e3ee') + c(298, 10, 1.6, '#b9b9cc') + c(302, 14, 1.2, '#b9b9cc') + '<g transform="rotate(62 146 22)">' + d('M146 6q8 8 8 20h-16q0 -12 8 -20z', '#fff') + d('M138 20l-6 9h7zM154 20l6 9h-7z', '#ff5d5d') + c(146, 18, 3, '#5aa9ff') + d('M141 27h10l-5 12z', '#ffc23e') + '</g>',
+      bit: d('M8 0l2.200 5.600L16 6l-4.600 3.800L13 16l-5 -3.400L3 16l1.600 -6.200L0 6l5.800 -.4z', '#ffc93e') },
+    drive: { name: 'Sunset drive', day: ['#7a2a7e', '#5c1d60', '#7a2a7e', '#fff9f8', '#fbecee', '#f0d7dc'], night: ['#571d63', '#401249', '#ff9bdc', '#180f1c', '#251829', '#3e2a44'], w: 340,
+      art: c(170, 34, 26, '#ffb347') + [20, 25, 30].map((y, i) => '<rect x="140" y="' + y + '" width="60" height="' + (1.4 + i * .7) + '" fill="#e8577e"/>').join('') + d('M0 36l26 -14l18 10l24 -18l30 20l20 -8l22 10h60l20 -12l24 12l28 -20l26 18l20 -10l22 12v10H0z', '#4a1a63') + '<rect y="35" width="340" height="11" fill="#2b0d3d"/>' + [35.5, 38, 42].map(y => '<rect y="' + y + '" width="340" height="1" fill="#ff5fc4"/>').join('') + Array.from({ length: 15 }, (_, i) => line('M' + (170 + (i - 7) * 12) + ' 36L' + (170 + (i - 7) * 26) + ' 46', '#ff5fc4', 1)).join('') + palm(30, 30) + palm(48, 22) + palm(300, 32) + palm(280, 22),
+      bit: d('M8 0l8 8l-8 8l-8 -8z', '#ff5fc4') + d('M8 4l4 4l-4 4l-4 -4z', '#ffd27a') },
+    blocks: { name: 'Block world', px: 1, day: ['#2a64a8', '#1e4c82', '#25599a', '#fafbf6', '#edf1e5', '#d8decc'], night: ['#24507f', '#142e4f', '#93c0f5', '#151714', '#20241d', '#363c31', '#1d3f69'], w: 320,
+      art: px(['..####....', '.#######..', '##########'], { '#': '#fff' }, 4, 20, 2) + px(['.###..', '######'], { '#': '#dcebff' }, 4, 232, 8) + ground(40, 32, '#6cbb3c', '#58a22e') + cube(92, 18, 'wood') + cube(106, 18, 'glow') + cube(180, 18, 'stone') + cube(194, 18, 'ore') + cube(194, 4, 'stone') + px(['.###.', '#####', '#####', '..t..', '..t..'], { '#': '#3f8f2a', t: '#7d5527' }, 5, 140, 7) + px(['.###.', '#####', '..t..'], { '#': '#4fa637', t: '#7d5527' }, 5, 288, 17) + px(['pppp..', 'pkppww', 'pppppp', 'p..p..'], { p: '#f3a6b1', k: '#3a2226', w: '#f3a6b1' }, 3, 60, 20),
+      bit: '<rect width="16" height="16" fill="#8a5a34"/><rect width="16" height="6" fill="#6cbb3c"/><rect x="4" y="9" width="3" height="3" fill="#a9764b"/><rect x="10" y="11" width="3" height="3" fill="#6e4526"/>' },
+    invaders: { name: 'Arcade', px: 1, day: ['#5b2fc4', '#34344d', '#5529bb', '#f9f9fb', '#eeeef3', '#dadae3', '#14141f'], night: ['#5a35b5', '#34344d', '#b79bff', '#0b0b10', '#17171f', '#2c2c38', '#14141f'], w: 320,
+      art: Array.from({ length: 24 }, (_, i) => '<rect x="' + (i * 53) % 320 + '" y="' + (i * 17) % 38 + '" width="1.500" height="1.500" fill="#777794"/>').join('') + [0, 1, 2, 3, 4, 5, 6].map(i => px(bug[i % 3], { '#': ['#56f08a', '#ff5fa2', '#4fd8ff'][i % 3] }, 2, 16 + i * 44, i % 2 ? 8 : 3)).join('') + [44, 222].map(x => px(['.######.', '########', '##....##'], { '#': '#56f08a' }, 2.5, x, 34)).join('') + px(['...#...', '..###..', '#######', '#######'], { '#': '#fff' }, 2.5, 140, 34) + '<rect x="148" y="24" width="2" height="7" fill="#ffd23e"/>',
+      bit: px(bug[1], { '#': '#ff4f98' }, 2, 0, 1) },
+    coins: { name: 'Coin run', px: 1, day: ['#b3341f', '#155a8e', '#a82f1b', '#fcfbf7', '#f2efe6', '#e0dbcd', '#1a6fae'], night: ['#94301f', '#0f3857', '#ffb199', '#161512', '#23211c', '#3a372f', '#154a73'], w: 340,
+      art: d('M-10 46Q30 4 78 46zM196 46Q240 8 288 46z', '#3f9e52') + d('M40 46Q70 22 104 46zM262 46Q292 24 326 46z', '#66bf5f') + px(['..###...', '.######.', '########'], { '#': '#fff' }, 3.5, 6, 2) + px(['.###..', '######'], { '#': '#fff' }, 3.5, 296, 4) + brick(112, 16) + '<rect x="126" y="16" width="14" height="10" fill="#f2b32c"/><rect x="131" y="18.500" width="4" height="5" fill="#8a5410"/>' + brick(140, 16) + coin(114, 3) + coin(128, 3) + coin(142, 3) + coin(222, 6) + coin(238, 3) + coin(254, 6) + d('M176 46V20h14v26z', '#2fa84a') + d('M173 18h20v7h-20z', '#46c862') + d('M176 25h3v21h-3zM174 19h3v5h-3z', '#8fe79c') + '<rect x="318" y="14" width="2" height="30" fill="#eee"/>' + d('M320 15l13 5l-13 5z', '#ff4d4d') + '<rect y="42" width="340" height="4" fill="#8a5a34"/><rect y="40" width="340" height="3" fill="#58b84a"/>',
+      bit: coin(1, 0, 3) },
+    pocket: { name: 'Pocket game', px: 1, day: ['#4b5f1a', '#37480f', '#46570f', '#f3f6df', '#e5ecc6', '#ccd6a4'], night: ['#3f5118', '#2a370e', '#c5dc7a', '#12160a', '#1d2411', '#333d20'], w: 320,
+      art: '<rect width="320" height="46" y="0" fill="#9bbc0f"/>' + d('M0 46V34h20v-6h20v-6h30v6h20v6h40v-4h30v-8h36v8h24v6h30v-6h30v-6h20v6h20v16z', '#6f9410') + '<rect y="40" width="320" height="6" fill="#1c3f12"/>' + px(['..##..##', '.######.', '.#.##.#.', '.######.', '..####..', '.##..##.'], { '#': '#1c3f12' }, 3, 104, 22) + [22, 190, 206, 288].map(x => px(heart, { '#': '#35602a' }, 2.4, x, 6)).join('') + px(['####', '#..#', '#..#', '####'], { '#': '#1c3f12' }, 3, 232, 28) + px(['..#..', '.###.', '#####', '..#..', '..#..'], { '#': '#35602a' }, 3, 54, 25) + px(['..#..', '.###.', '#####', '..#..', '..#..'], { '#': '#35602a' }, 3, 268, 25),
+      bit: px(heart, { '#': '#6f9410' }, 3, 0, 0) }
+  };
+})();
+const sceneSvg = (inner, w, h) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + inner + '</svg>') + '")';
 /* Before anything is drawn, so the app never flashes the wrong colours. */
 const paintTheme = (() => {
   const dark = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement;
   const paint = p => {
     if (!p) { try { p = JSON.parse(localStorage.getItem('famcal:prefs')) || {}; } catch (e) { p = {}; } }
     root.dataset.theme = p.theme === 'light' || p.theme === 'dark' ? p.theme : dark.matches ? 'dark' : 'light'; root.dataset.color = typeof p.color === 'string' ? p.color : 'red';
-    const bar = getComputedStyle(root).getPropertyValue('--red').trim(); document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = bar; });
+    const s = Object.hasOwn(SCENES, p.color || '') ? SCENES[p.color] : null, set = (k, v) => v ? root.style.setProperty(k, v) : root.style.removeProperty(k), look = s ? s[root.dataset.theme === 'dark' ? 'night' : 'day'] : [];
+    ['--red', '--red-deep', '--redtext', '--bg', '--soft', '--line', '--head'].forEach((k, i) => set(k, look[i])); set('--art', s && sceneSvg(s.art, s.w, 46)); root.toggleAttribute('data-scene', !!s); root.toggleAttribute('data-px', !!(s && s.px));
+    const bar = look[6] || getComputedStyle(root).getPropertyValue('--red').trim(); document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = bar; });
   };
   paint(); dark.addEventListener('change', () => paint()); return paint;
 })();
@@ -1162,9 +1218,20 @@ async function removeOcc(o) {
   else if (w === 'one') commit([['items', { ...it, ex: [...(it.ex || []), toIso(o.day)] }]], 'Deleted ' + fmtDay(o.day));
   else commit([['items', { ...it, rep: { ...it.rep, until: toIso(o.day - 1) } }]], 'Deleted from ' + fmtDay(o.day) + ' on');
 }
+/* With a picture theme on, ticking something off sets off a small burst where you tapped. */
+let tapAt = null; document.addEventListener('click', e => { tapAt = e.clientX || e.clientY ? [e.clientX, e.clientY] : null; }, true);
+function burst() {
+  const s = Object.hasOwn(SCENES, prefs.color) && SCENES[prefs.color]; if (!s || !tapAt || !document.body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('dialog[open]')) return;
+  const [x, y] = tapAt, img = sceneSvg(s.bit, 16, 16);
+  for (let i = 0; i < 16; i++) {
+    const a = Math.PI * 2 * i / 16 + Math.random() * .4, r = 45 + Math.random() * 65, dx = Math.cos(a) * r, dy = Math.sin(a) * r - 30, b = h('i', { class: 'burst', 'aria-hidden': 'true' }), turn = s.px ? 0 : Math.random() * 360 - 180, z = .6 + Math.random() * .7; b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.backgroundImage = img; document.body.append(b);
+    const done = () => b.remove(), at = (u, v, k) => 'translate(' + u + 'px,' + v + 'px) rotate(' + turn * k + 'deg) scale(' + z + ')';
+    b.animate([{ transform: 'scale(.2)', opacity: 1 }, { transform: at(dx, dy, .6), opacity: 1, offset: .45, easing: 'ease-in' }, { transform: at(dx * 1.15, dy + 110, 1), opacity: 0 }], { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.15,.8,.4,1)' }).onfinish = done; setTimeout(done, 1700);
+  }
+}
 function toggleDone(it, day) {
   const on = !isDone(it, day), k = doneKey(it, day);
-  commit([['items', { ...it, done: { ...it.done, [k]: [tick(), on ? 1 : 0] } }]], on ? 'Done: ' + it.title : null);
+  commit([['items', { ...it, done: { ...it.done, [k]: [tick(), on ? 1 : 0] } }]], on ? 'Done: ' + it.title : null); if (on) burst();
 }
 const tickBox = (it, day) => h('button', { class: 'tick', role: 'checkbox', style: tint(it), 'aria-checked': String(isDone(it, day)), 'aria-label': 'Done: ' + it.title, onclick: e => { e.stopPropagation(); toggleDone(it, day); } }, icon('check'));
 
@@ -1493,7 +1560,7 @@ const listTabs = () => h('div', { class: 'seg2 lists', role: 'group', 'aria-labe
 function shopView() {
   const all = buys(), got = all.filter(b => b.got), pick = shops().find(x => x.id === prefs.shop), order = (a, b) => a.got - b.got || a.o - b.o || byId(a, b);
   const add = () => { const i = $('buy-new'), v = i.value; if (!v.trim()) return i.focus(); const r = buyRecs(v.split(/\s*[,;\n]\s*/).map(x => [x, pick && pick.id])); i.value = ''; r.length ? commit(r) : toast('That’s already on the list.'); if ($('buy-new')) $('buy-new').focus(); };
-  const row = b => h('div', { class: 'row' + (b.got ? ' fin' : '') }, h('button', { class: 'tick', role: 'checkbox', style: shopOf(b) ? hue(shopOf(b)) : '--c:var(--fam);--on:var(--on-fam)', 'aria-checked': String(!!b.got), 'aria-label': 'Got ' + b.name, onclick: () => commit([['buys', { ...b, got: b.got ? 0 : 1 }]]) }, icon('check')), h('button', { class: 'go', onclick: () => buySheet(b) }, h('strong', {}, b.name)));
+  const row = b => h('div', { class: 'row' + (b.got ? ' fin' : '') }, h('button', { class: 'tick', role: 'checkbox', style: shopOf(b) ? hue(shopOf(b)) : '--c:var(--fam);--on:var(--on-fam)', 'aria-checked': String(!!b.got), 'aria-label': 'Got ' + b.name, onclick: () => { commit([['buys', { ...b, got: b.got ? 0 : 1 }]]); if (!b.got) burst(); } }, icon('check')), h('button', { class: 'go', onclick: () => buySheet(b) }, h('strong', {}, b.name)));
   const sec = (x, l) => { const left = l.filter(b => !b.got).length; return h('section', {}, h('h2', {}, x ? h('button', { class: 'shop', 'aria-label': 'Change ' + x.name, onclick: () => typeSheet(x, null, 'shops') }, sq(x), x.name) : 'Any store', h('small', {}, left || (l.length ? 'all done' : 'nothing yet'))), h('div', {}, l.sort(order).map(row))); };
   const loose = all.filter(b => !shopOf(b)), chip = (id, l, x) => h('button', { style: x ? hue(x) : 'padding:0 15px', 'aria-pressed': String((pick ? pick.id : '') === id), onclick: () => { prefs.shop = id; savePrefs(); render(); if ($('buy-new')) $('buy-new').focus(); } }, x && sq(x), l);
   return h('div', { class: 'todo' }, listTabs(),
@@ -2504,6 +2571,8 @@ function themePick() {
   const box = h('div', { class: 'themes' }), choose = o => { Object.assign(prefs, o); savePrefs(); paintTheme(prefs); const f = document.activeElement && document.activeElement.textContent; draw(); [...box.querySelectorAll('button')].filter(b => b.textContent === f).forEach(b => b.focus()); };
   const draw = () => put(box,
     h('div', { class: 'pal', role: 'group', 'aria-label': 'Colour' }, THEMES.map(([k, l, c]) => h('button', { style: '--c:' + c + ';--on:#fff', 'aria-pressed': String(prefs.color === k), onclick: () => choose({ color: k }) }, l))),
+    h('div', { class: 'scenes', role: 'group', 'aria-label': 'Picture themes' }, Object.entries(SCENES).map(([k, s]) => { const b = h('button', { 'aria-pressed': String(prefs.color === k), onclick: () => choose({ color: k }) }, s.name); b.style.setProperty('--c', s.day[6] || s.day[0]); b.style.setProperty('--art1', sceneSvg(s.art, s.w, 46)); return b; })),
+    h('button', { class: 'btn alt', onclick: () => { const l = Object.keys(SCENES).filter(k => k !== prefs.color); choose({ color: l[Math.floor(Math.random() * l.length)] }); } }, 'Surprise me'),
     h('div', { class: 'pick', role: 'group', 'aria-label': 'Light or dark' }, [['auto', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => h('button', { style: 'padding:0 15px', 'aria-pressed': String(prefs.theme === k), onclick: () => choose({ theme: k }) }, l))));
   draw(); return box;
 }
