@@ -1,4 +1,5 @@
-/* Sends Planning Calendar's reminders at the right moment.
+/* Sends Planning Calendar's reminders at the right moment, and turns speech into words for phones that can't.
+   Recordings are written down by Cloudflare's own Whisper and never kept.
    It holds, for each device: where to send, when to send, and text it can't read. Each reminder is
    encrypted on the group's own device for the device that will show it, and only passes through here. */
 import { DurableObject } from 'cloudflare:workers';
@@ -11,6 +12,8 @@ const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,
 const un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 export class Device extends DurableObject {
+  /* Seconds of listening used today, so it always stays inside Cloudflare's free daily amount. */
+  async tally(secs) { const s = this.ctx.storage, day = new Date().toISOString().slice(0, 10), u = await s.get('heard'), used = u && u.day === day ? u.secs : 0; if (used + secs > 9000) return false; await s.put('heard', { day, secs: used + secs }); return true; }
   async put({ endpoint, key, rev, now, items }) {
     const s = this.ctx.storage, dev = await s.get('dev'), t = Date.now();
     if (endpoint) {
@@ -87,7 +90,15 @@ export default {
     const cors = { 'Access-Control-Allow-Origin': env.TEST_ORIGIN || new URL(SITE).origin, 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Cache-Control': 'no-store' };
     const say = (status, o = {}) => Response.json(o, { status, headers: cors });
     if (q.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    const path = new URL(q.url).pathname; if (path === '/' && q.method === 'GET') return say(200, { app: 'planning-calendar-reminders', v: 1 });
+    const path = new URL(q.url).pathname; if (path === '/' && q.method === 'GET') return say(200, { app: 'planning-calendar-reminders', v: 1, hear: !!env.AI });
+    if (path === '/hear') {
+      if (q.method !== 'POST') return say(405); if (!env.AI) return say(501); if (q.headers.get('Origin') !== cors['Access-Control-Allow-Origin']) return say(403);
+      if (+q.headers.get('Content-Length') > 2000000) return say(413); const b = new Uint8Array(await q.arrayBuffer()); if (b.length > 2000000) return say(413); if (b.length < 3200 || String.fromCharCode(...b.subarray(0, 4)) !== 'RIFF') return say(400);
+      if (!await env.DEVICE.get(env.DEVICE.idFromName('hear')).tally(Math.ceil(b.length / 32000))) return say(429);
+      let audio = ''; for (let i = 0; i < b.length; i += 8190) audio += btoa(String.fromCharCode(...b.subarray(i, i + 8190))); // 8190 divides by 3, so the pieces join up
+      const names = (new URL(q.url).searchParams.get('names') || '').replace(/[^\p{L}\p{N} ,'’-]/gu, '').slice(0, 200);
+      try { const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio, language: 'en', vad_filter: true, initial_prompt: 'Calendar notes, to-dos and shopping.' + (names ? ' People: ' + names + '.' : '') }); return say(200, { text: String(r && r.text || '').trim() }); } catch (e) { console.log('listening failed', String(e)); return say(/neurons|limit|quota/i.test(String(e)) ? 429 : 502); }
+    }
     const m = /^\/d\/([\da-f]{48})$/.exec(path); if (!m) return say(404);
     const dev = env.DEVICE.get(env.DEVICE.idFromName(m[1]));
     if (q.method === 'DELETE') return say(await dev.forget());

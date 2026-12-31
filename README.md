@@ -15,7 +15,7 @@ Open it once from the new icon while you have a connection. After that it works 
 
 Use the bar at the bottom, or its microphone. You check every suggestion before it is saved.
 
-It reads one plain sentence per line, works offline, and sends nothing to Claude. A device that connected a Claude key in an earlier version keeps using it until "Claude is connected" in the menu is used to disconnect it. Speech may be turned into text by the browser's maker, such as Apple or Google.
+It reads one plain sentence per line, works offline, and sends nothing to Claude. A device that connected a Claude key in an earlier version keeps using it until "Claude is connected" in the menu is used to disconnect it. Speech is turned into text by the browser's maker, such as Apple or Google. An iPhone home-screen app can't do that, so there the app records until you stop talking and sends the recording, with the group's first names to help spelling, to the sender in `push/`. Cloudflare's Whisper writes it down and nothing is kept. It stops at two and a half hours a day, inside the free amount.
 
 ## Reminders
 

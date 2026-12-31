@@ -351,7 +351,7 @@ label.row input { width: 24px; height: 24px; margin: 0 6px 0 0; accent-color: va
 .askbar + nav.tabs { border-top: 0; padding-top: 0; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--soft); }
 .round.go2, .round.live { background: var(--red); color: #fff; }
-.round.live { animation: pulse 1.3s ease-in-out infinite; }
+.round.live { animation: pulse 1.3s ease-in-out infinite; box-shadow: 0 0 0 calc(var(--loud, 0) * 16px) color-mix(in srgb, var(--red) 28%, transparent); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--red) 25%, transparent); } }
 dialog.plan .sb { flex: 1; min-height: min(46vh, 340px); }
 .compose { display: flex; gap: 8px; align-items: flex-end; }
@@ -2188,13 +2188,51 @@ const ai = {
    with no error (webkit.org/b/321436), so there the replies are only shown. Listening can still hang, so it's timed.
    keys: from the home screen an iPhone listens but never hands over the words, so use the keyboard's own dictation. */
 const voice = {
-  stuck: false, mute: isApple, keys: isApple && installed(), rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
+  stuck: false, deaf: false, taping: false, mute: isApple, keys: isApple && installed(), rec: null, Rec: window.SpeechRecognition || window.webkitSpeechRecognition,
   unlock() { if (this.mute) return; try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { } },
   say(text, then) {
     if (!('speechSynthesis' in window)) return then(); let gone = false; const end = () => { if (!gone) { gone = true; clearTimeout(t); then(); } }, t = setTimeout(end, 2500 + text.length * 95);
     const u = new SpeechSynthesisUtterance(text); u.lang = 'en-AU'; u.onend = u.onerror = end; speechSynthesis.cancel(); speechSynthesis.speak(u);
   },
-  listen(onText, onEnd) {
+  /* Whether to record here and have the sender in push/ write it down: iPhone home-screen apps have no working
+     listening of their own. Asked ahead of time, so a tap can start straight away. */
+  tape: () => !!(PUSH_URL && !PREVIEW && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)), ears: null,
+  async ask() { if (this.ears !== null || !this.tape()) return !!this.ears; try { const r = await fetch(PUSH_URL + '/', { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (r.ok) this.ears = !!(await r.json()).hear; } catch (e) { /* offline: ask again next time */ } return !!this.ears; },
+  record(onText, onEnd, onState) {
+    const parts = [], me = this, Ctx = window.AudioContext || window.webkitAudioContext; let ctx, stream, node, over = false, sent = false, talked = false, floor = .02, quietAt = 0, begun = 0, tick, stall;
+    const close = () => { clearInterval(tick); clearTimeout(stall); if (node) { node.onaudioprocess = null; node.disconnect(); } if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx && ctx.state !== 'closed') ctx.close().catch(() => { }); };
+    const end = (t, bad) => { if (over) return; over = true; close(); if (me.rec === r) me.rec = null; onEnd(t, bad); };
+    const r = this.rec = { tape: true, wrapUp() { }, stop: () => finish(), abort: () => { over = true; close(); if (aborter) aborter.abort(); } }; let aborter = null;
+    const finish = async () => {
+      if (over || sent) return; const rate = ctx ? ctx.sampleRate : 0; close(); if (!talked || !parts.length) return end('', 'no-speech'); sent = true; r.busy = true; onState('Writing it down…');
+      const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      const step = rate / 16000, n = Math.floor(all.length / step), v = new DataView(new ArrayBuffer(44 + n * 2)), word = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+      word(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); word(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); word(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) { const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)); let s = 0; for (let j = a; j < b; j++) s += all[j]; v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s / (b - a))) * 32767, true); }
+      aborter = new AbortController(); const t = setTimeout(() => aborter.abort(), 25000);
+      try {
+        const q = await fetch(PUSH_URL + '/hear?names=' + encodeURIComponent(people().map(p => p.name).join(', ').slice(0, 200)), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: v.buffer, signal: aborter.signal });
+        if (q.status === 429) return end('', 'limit'); if (!q.ok) { if (q.status === 404 || q.status === 501) me.ears = false; return end('', 'service'); }
+        const s = String((await q.json()).text || '').trim().slice(0, 2000); if (s && !over) onText(s); end(s, s ? null : 'no-speech');
+      } catch (e) { end('', 'network'); } finally { clearTimeout(t); }
+    };
+    (async () => {
+      try {
+        ctx = new Ctx(); const up = ctx.resume(); // made inside the tap, or an iPhone keeps it silent
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (over) return close();
+        await up; if (over) return close(); const src = ctx.createMediaStreamSource(stream); node = ctx.createScriptProcessor(4096, 1, 1);
+        node.onaudioprocess = e => {
+          const d = e.inputBuffer.getChannelData(0); let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i]; const loud = Math.sqrt(sum / d.length), now = Date.now(); if (!begun) begun = now;
+          parts.push(new Float32Array(d)); floor = loud < floor ? loud * .5 + floor * .5 : Math.min(.03, floor * 1.004); onState(null, Math.min(1, loud * 9));
+          if (loud > Math.max(.009, floor * 2.6)) { talked = true; quietAt = now; } if (!talked && parts.length > 40) parts.shift();
+        };
+        src.connect(node); node.connect(ctx.destination); stall = setTimeout(() => { if (!begun) { me.stuck = true; end('', 'stuck'); } }, 4000);
+        tick = setInterval(() => { const now = Date.now(); if (talked && now - quietAt > 1900 || begun && now - begun > 55000) finish(); else if (begun && !talked && now - begun > 9000) end('', 'no-speech'); }, 150);
+      } catch (e) { end('', e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'not-allowed' : e.name === 'NotFoundError' ? 'audio-capture' : 'stuck'); }
+    })();
+  },
+  listen(onText, onEnd, onState) {
+    if (this.taping) return this.record(onText, onEnd, onState);
     const r = this.rec = new this.Rec(); let heard = '', bad = null, t; r.lang = /^en/i.test(navigator.language) ? navigator.language : 'en-AU'; r.interimResults = true; r.continuous = false;
     const end = () => { clearTimeout(t); if (this.rec !== r) return; this.rec = null; onEnd(heard, bad); }, wait = (ms, fn) => { clearTimeout(t); t = setTimeout(() => { if (this.rec === r) fn(); }, ms); };
     const giveUp = () => { if (!heard) { bad = 'stuck'; this.stuck = true; } end(); try { r.abort(); } catch (e) { } };
@@ -2210,26 +2248,30 @@ function planner(talk) {
   const chat = { log: [], ctx: null }, log = h('div', { class: 'chat', 'aria-live': 'polite' }); let busy = null, pending = null, hands = false, open = true; const here = { ref: null, pending: null }; // what “it” means
   const box = h('textarea', { id: 'plan-text', rows: 1, 'aria-label': 'What’s on?', placeholder: 'Type or talk…', maxLength: 6000, enterKeyHint: 'send', oninput: () => grow(), onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); hands = false; send(); } } });
   const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(150, box.scrollHeight + 3) + 'px'; };
-  const mic = h('button', { class: 'round', 'aria-label': 'Talk', onclick: () => { if (hands) { if (voice.rec && box.value.trim()) voice.finish(); else quiet(); } else begin(); } }, icon('mic')), go = h('button', { class: 'round go2', 'aria-label': 'Send', onclick: () => { hands = false; voice.stop(); send(); } }, icon('send'));
+  const mic = h('button', { class: 'round', 'aria-label': 'Talk', onclick: () => { if (hands) { if (voice.rec && voice.rec.busy) return; if (voice.rec && (box.value.trim() || voice.rec.tape)) voice.finish(); else quiet(); } else begin(); } }, icon('mic')), go = h('button', { class: 'round go2', 'aria-label': 'Send', onclick: () => { if (voice.rec && voice.rec.tape) return voice.rec.busy ? null : voice.finish(); hands = false; voice.stop(); send(); } }, icon('send'));
   const state = h('p', { class: 'hint', role: 'status', hidden: true });
   const status = t => { state.hidden = !t; state.textContent = t || ''; mic.classList.toggle('live', !!voice.rec); mic.setAttribute('aria-label', hands ? 'Stop talking' : 'Talk'); put(mic, icon(hands && !voice.rec ? 'stop' : 'mic')); };
   const add = el => { log.append(el); el.scrollIntoView({ block: 'end' }); return el; };
   const say = (t, cls = 'ai') => add(h('p', { class: cls }, t));
   const quiet = () => { hands = false; voice.stop(); status(); };
   function begin() {
-    if (!voice.Rec || voice.stuck || voice.keys) { voice.stuck = false; box.focus(); return status('Tap the microphone on your keyboard and talk. Then tap send.'); } // after one hang, go straight to the keyboard, which always works
+    const own = voice.Rec && !voice.stuck && !voice.keys; voice.taping = !own && voice.tape() && voice.ears !== false && !voice.deaf;
+    if (!own && !voice.taping) { voice.stuck = false; box.focus(); return status('Tap the microphone on your keyboard and talk. Then tap send.'); } // after one hang, go straight to the keyboard, which always works
     voice.unlock(); hands = true; hear();
   }
   function hear() {
     if (!open || !hands) return;
     voice.listen(t => { box.value = t; grow(); }, (t, bad) => {
-      if (!open) return;
+      if (!open) return; mic.style.removeProperty('--loud');
+      if (bad === 'not-allowed' && voice.taping) { hands = false; return status(isApple ? 'The microphone is turned off for this app. Close the app fully and open it again, then tap the microphone and choose Allow.' : 'The microphone is blocked. Allow it in your browser’s settings, then try again.'); }
+      if (voice.taping && (bad === 'stuck' || bad === 'service')) { voice.deaf = true; hands = false; box.focus(); return status('That didn’t work this time. Use the microphone on your keyboard, or type.'); }
+      if (bad === 'limit') { hands = false; return status('That’s all the listening for today. You can still type.'); }
       if (bad === 'not-allowed' || bad === 'service-not-allowed' || bad === 'audio-capture') { hands = false; box.focus(); return status(isApple ? 'The microphone isn’t available here. Turn on Enable Dictation in Settings, General, Keyboard, or use the microphone on your keyboard.' : 'The microphone isn’t available here. Allow it in your browser’s settings, or use the microphone on your keyboard.'); }
       if (bad === 'stuck') { hands = false; box.focus(); return status('I couldn’t hear anything. Tap the text box, then the microphone on your keyboard.'); }
       if (bad === 'network') { hands = false; return status('Listening needs a connection. You can still type.'); }
       if (!t) { quiet(); return status(bad && bad !== 'no-speech' && bad !== 'aborted' ? 'Listening didn’t work (' + bad + '). Tap the microphone to try again.' : 'I didn’t catch that. Tap the microphone to try again.'); } status(); send();
-    });
-    status('Listening…');
+    }, (t, loud) => { if (t) status(t); if (loud != null) mic.style.setProperty('--loud', loud.toFixed(2)); });
+    status(voice.taping ? 'Listening… Tap when you’re done.' : 'Listening…');
   }
   const answer = t => { if (!hands) return; if (voice.mute) { hands = false; return status(pending ? 'Tap the button above, or tap the microphone and say yes.' : ''); } status('Speaking. Tap to stop.'); voice.say(t, hear); };
   function send() {
@@ -2264,7 +2306,7 @@ function planner(talk) {
   const d = sheet('What’s on?', [log], { cls: 'plan', keep: true, foot: h('div', { style: 'flex:1;display:grid;gap:6px' }, state, h('div', { class: 'compose' }, box, mic, go)), onclose: () => { open = false; voice.stop(); if (busy) busy.abort(); if (window.visualViewport) visualViewport.removeEventListener('resize', fit); } });
   const fit = () => { const v = visualViewport, gap = Math.max(0, innerHeight - v.height - v.offsetTop); d.style.marginBottom = gap > 80 ? gap + 'px' : ''; d.style.maxHeight = gap > 80 ? v.height - 12 + 'px' : ''; };
   if (window.visualViewport) visualViewport.addEventListener('resize', fit);
-  if (talk) begin(); else box.focus();
+  if (!voice.Rec || voice.keys || voice.stuck) voice.ask(); if (talk) begin(); else box.focus();
 }
 
 /* Only reachable on a device that connected a key before the button was taken away, so it can still be removed. */
@@ -2784,7 +2826,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && to
     if (d && d.d && (d.isNew ? d.d.title : true)) { const it = d.id && db.items.find(i => i.id === d.id && !i.d); if (d.isNew) edit({ draft: d }); else if (it) edit({ o: { it, day: d.occDay }, draft: d }); }
     else if (location.search === '?add') { history.replaceState(null, '', location.pathname); edit(); }
   }
-  remind(); setTimeout(() => pics.tidy(), 6000);
+  remind(); setTimeout(() => pics.tidy(), 6000); if (!voice.Rec || voice.keys) setTimeout(() => voice.ask(), 1500);
 }
 </script>
 </body>

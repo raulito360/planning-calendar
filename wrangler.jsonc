@@ -4,6 +4,7 @@
   "main": "push/worker.js",
   "compatibility_date": "2026-09-01",
   "workers_dev": true,
+  "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "DEVICE", "class_name": "Device" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Device"] }]
 }
