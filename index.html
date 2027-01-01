@@ -146,6 +146,9 @@ header .pill { background: var(--red-deep); }
 #sub .tag { display: block; padding: 8px 16px; }
 .note { display: flex; align-items: center; gap: 12px; padding: 6px 16px; background: var(--fam); color: var(--on-fam); font-size: 15px; }
 .note span { flex: 1; }
+.msg { padding-block: 10px; }
+.msg span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.msg small { display: block; font-size: 13px; opacity: .8; }
 .note button { min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--bg); color: var(--ink); font-weight: 600; white-space: nowrap; }
 
 main { grid-area: main; overflow: auto; overscroll-behavior: contain; position: relative; outline: 0; }
@@ -873,6 +876,7 @@ const KEYS = {
   types: ['id', 'name', 'color', 'o', 'u', 'd'], // Work, School and so on, each with a colour
   shops: ['id', 'name', 'color', 'o', 'u', 'd'], // the stores on the shopping list
   buys: ['id', 'name', 'shop', 'got', 'pic', 'o', 'u', 'd'], // the shopping itself
+  msgs: ['id', 'text', 'from', 'at', 'u', 'd'], // notes sent to everyone in the group; from is a person's id
   devices: ['id', 'url', 'p', 'a', 'def', 'who', 'wam', 'wpm', 'wx', 'u', 'd'] // which phones and computers want reminders; wam and wpm are the daily briefs, in minutes, -1 for off; wx is where the forecast is for
 };
 const sorted = o => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]])) : o;
@@ -880,7 +884,7 @@ const norm = (kind, r) => { const o = {}; for (const k of KEYS[kind]) if (r[k] !
 const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 /* Everything the family shares. Private things (pv) are left out here, and this is the only text that is ever
    synced, so they can't get into the shared file. */
-const EXTRA = ['types', 'shops', 'buys', 'devices'];
+const EXTRA = ['types', 'shops', 'buys', 'msgs', 'devices'];
 function canon(db) {
   const list = kind => db[kind].filter(r => !r.pv).slice().sort(byId).map(r => '  ' + JSON.stringify(norm(kind, r))).join(',\n');
   return '{\n "v": 1,\n "people": [\n' + list('people') + '\n ],\n "items": [\n' + list('items') + '\n ]' + EXTRA.map(k => db[k] && db[k].length ? ',\n "' + k + '": [\n' + list(k) + '\n ]' : '').join('') + '\n}\n';
@@ -939,7 +943,8 @@ function cleanDb(x) {
     const ok = !d.d && /^https:\/\/[\w.-]+$|^http:\/\/localhost:\d+$/.test(d.url) && [d.p, d.a].every(k => typeof k === 'string' && /^[\w-]{10,100}$/.test(k));
     return { id: d.id, ...(ok ? { url: d.url, p: d.p, a: d.a, def: Number.isFinite(d.def) ? num(d.def, 0, 20160, 30) : null, who: Array.isArray(d.who) ? d.who.filter(w => typeof w === 'string') : [], wam: num(d.wam, -1, 1439, 420), wpm: num(d.wpm, -1, 1439, 1200), wx: d.wx === '-' || /^-?\d{1,3}(\.\d{1,4})?,-?\d{1,3}(\.\d{1,4})?,[^\n]{1,80}$/.test(d.wx) ? d.wx : '' } : {}), u: num(d.u, 0, 1e15, 0), d: ok ? 0 : 1 };
   });
-  return { people, items, types, shops, buys, devices };
+  const msgs = (Array.isArray(x && x.msgs) ? x.msgs : []).filter(okId).map(m => ({ id: m.id, text: str(m.text, 300), from: str(m.from, 80), at: num(m.at, 0, 1e15, 0), u: num(m.u, 0, 1e15, 0), d: m.d || !str(m.text, 300).trim() ? 1 : 0 }));
+  return { people, items, types, shops, buys, msgs, devices };
 }
 
 /* ---------- Clashes and free time ---------- */
@@ -1252,6 +1257,7 @@ const HUES = [...COLORS, ['Red', '#c4302b', '#fff'], ['Navy', '#2b4172', '#fff']
 const ICONS = {
   photo: 'M3 7.500h4l2-2.500h6l2 2.500h4V19H3zM12 9.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', cart: 'M3 4h3l2.500 11h9L20 7H7M9.500 19.500v.1M16.500 19.500v.1', cake: 'M5 20h14v-8H5zM12 12V8M12 5v.1M5 15.500c2 2 5-2 7 0s5-2 7 0', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400',
+  horn: 'M4 10v5h4l9 4.500V5.500L8 10zM8 15l1.500 5h3l-1.300-4M20 10.500v4',
   tag: 'M4 4h8l8 8-8 8-8-8zM8 8h.01',
   prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
   menu: 'M5 7h14M5 12h14M5 17h14', month: 'M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4', week: 'M4 5h16M4 12h16M4 19h16M4 5v14M20 5v14', day: 'M5 4h14v16H5zM12 4v16', todo: 'M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7',
@@ -1599,8 +1605,12 @@ function head() {
   $('tabs').replaceChildren(...[VIEWS[0], VIEWS[1], null, VIEWS[2], VIEWS[3]].map(x => x
     ? h('button', { 'aria-current': v === x[0] ? 'page' : null, onclick: () => go(x[0]) }, icon(x[0]), x[1])
     : h('button', { class: 'add', 'aria-label': shopping() ? 'Add shopping' : 'Add an event or to-do', onclick: () => shopping() ? $('buy-new').focus() : edit() }, icon('plus'))));
-  $('note').replaceChildren(...(demo ? [h('div', { class: 'note' }, h('span', {}, 'Example group. Nothing here is kept.'), h('button', { onclick: endDemo }, PREVIEW ? 'Try our names' : 'Start ours'))] : PREVIEW ? [h('div', { class: 'note' }, h('span', {}, 'Preview. Kept on this device only, not shared.'))] : []));
+  $('note').replaceChildren(...(demo ? [h('div', { class: 'note' }, h('span', {}, 'Example group. Nothing here is kept.'), h('button', { onclick: endDemo }, PREVIEW ? 'Try our names' : 'Start ours'))] : PREVIEW ? [h('div', { class: 'note' }, h('span', {}, 'Preview. Kept on this device only, not shared.'))] : unread().map(m => h('div', { class: 'note msg' }, icon('horn'), h('span', {}, h('b', {}, (person(m.from) || { name: 'For everyone' }).name), ' ' + m.text, h('small', {}, msgWhen(m.at))), h('button', { 'aria-label': 'Got it: ' + m.text, onclick: () => { gotIt(m.id); head(); } }, 'Got it')))));
 }
+/* Notes to everyone: on screen for three days, or until this device says "Got it". */
+const unread = () => { const s = store.get('msgseen', []); return db.msgs.filter(m => !m.d && m.at > Date.now() - 3 * DAY && !s.includes(m.id)).sort((a, b) => b.at - a.at || byId(a, b)).slice(0, 3); };
+const gotIt = id => store.set('msgseen', [...store.get('msgseen', []).filter(x => db.msgs.some(m => m.id === x && !m.d)), id]);
+const msgWhen = at => { const d = new Date(at), n = dayOf(d.getFullYear(), d.getMonth(), d.getDate()); return (n === today() ? '' : n === today() - 1 ? 'Yesterday, ' : fmtDay(n) + ', ') + fmtTime(d.getHours() * 60 + d.getMinutes()); };
 function toggleType(t) { prefs.hideTypes = typeShown(t) ? [...(prefs.hideTypes || []), t.id] : prefs.hideTypes.filter(x => x !== t.id); savePrefs(); render(); }
 function togglePerson(p) { prefs.hidden = shown(p) ? [...prefs.hidden, p.id] : prefs.hidden.filter(x => x !== p.id); savePrefs(); render(); }
 function jump() {
@@ -2710,7 +2720,7 @@ function decode(s) {
 }
 const inviteLink = () => location.origin + location.pathname + '#join=' + code(sync.cfg);
 async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch (e) { toast('Couldn’t copy. Press and hold the text to copy it.'); } }
-const busyBtn = async (b, label, fn) => { const t = b.textContent; b.disabled = true; b.textContent = label; try { await fn(); } finally { b.disabled = false; b.textContent = t; } };
+const busyBtn = async (b, label, fn) => { const t = [...b.childNodes]; b.disabled = true; b.textContent = label; try { await fn(); } finally { b.disabled = false; b.replaceChildren(...t); } };
 
 function share() {
   if (demo) return toast('Start your own calendar first, then share it.');
@@ -2854,6 +2864,12 @@ const push = (() => {
       const r = await fetchTo(cfg.url, '/d/' + cfg.id, 'POST', { body: await seal({ title: 'Reminders are on', body: 'Your events will show up like this.', tag: 'test' }, cfg.p, cfg.a) }), s = r.ok ? (await r.json()).status : r.status;
       if (!(s >= 200 && s < 300)) throw new Error('The test didn’t go through (' + s + '). Turn reminders off and on again.');
     },
+    /* A note for every other device, right now. Says how many it reached and how many it couldn't. */
+    async tell(title, body) {
+      const to = db.devices.filter(d => !d.d && !(cfg && d.id === cfg.id)), tag = 'msg' + uid();
+      const r = await Promise.all(to.map(async d => { try { const q = await fetchTo(d.url, '/d/' + d.id, 'POST', { body: await seal({ title, body, tag }, d.p, d.a) }), s = q.ok ? (await q.json()).status : q.status; return s >= 200 && s < 300 ? 'ok' : s === 404 || s === 410 ? 'off' : 'bad'; } catch (e) { return 'bad'; } }));
+      return { ok: r.filter(x => x === 'ok').length, bad: r.filter(x => x === 'bad').length };
+    },
     async stop() {
       const c = cfg, m = me(); cfg = null; store.del('push'); if (m) commit([['devices', { id: m.id, d: 1 }]]);
       for (const id of [c.id, c.pid]) if (id) try { await fetchTo(c.url, '/d/' + id, 'DELETE'); } catch (e) { } try { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) { }
@@ -2914,12 +2930,30 @@ function reminders() {
   draw(); sheet('Reminders', box);
 }
 
+function tellAll() {
+  if (demo) return toast('Start your own calendar first.');
+  if (!sync.cfg) return toast('Nobody else is in your group yet.', 'Share', share);
+  let from = person(prefs.from) ? prefs.from : '', held = false; const text = h('textarea', { id: 'tell', rows: 3, maxLength: 300, 'aria-label': 'Message', placeholder: 'Dinner’s ready' });
+  const who = h('div', { class: 'pick', role: 'group', 'aria-label': 'From' }), paint = () => put(who, people().map(p => h('button', { style: css(p), 'aria-pressed': String(from === p.id), onclick: () => { from = from === p.id ? '' : p.id; paint(); } }, pip(p), p.name))); paint();
+  const go = async e => {
+    const v = text.value.trim(); if (!v) return text.focus(); if (held) return; held = true;
+    if (!navigator.onLine) { held = false; return toast('You’re offline. Try again when you’re connected.'); }
+    await busyBtn(e.currentTarget, 'Sending…', async () => {
+      const m = { id: uid(), text: v, from, at: Date.now(), d: 0 }; prefs.from = from; savePrefs(); gotIt(m.id);
+      commit([...db.msgs.filter(x => !x.d && x.at < Date.now() - 14 * DAY).map(x => ['msgs', { ...x, text: '', d: 1 }]), ['msgs', m]]); gotIt(m.id); sync.run();
+      const r = await push.tell(from ? person(from).name : 'For everyone', v); d.close();
+      toast(r.ok ? 'Sent to ' + r.ok + (r.ok === 1 ? ' device' : ' devices') + (r.bad ? '. ' + r.bad + ' couldn’t be reached, so they’ll see it in the app' : '') : r.bad ? 'Couldn’t send the pop-up. They’ll see it in the app.' : 'Nobody else has reminders on. They’ll see it in the app.');
+    });
+  };
+  const d = sheet('Notify everyone', h('div', { style: 'display:grid;gap:16px' }, h('label', {}, 'Message', text), people().length > 0 && h('div', { class: 'lab' }, 'From', who)), { keep: true, foot: [h('button', { class: 'btn alt', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn', onclick: go }, icon('horn'), 'Send')] }); text.focus();
+}
+
 /* ---------- Menu, settings, files ---------- */
 function menu() {
   const act = fn => () => { d.close(); fn(); };
   const d = sheet('Menu', h('div', { class: 'menu' },
     menuRow('search', 'Search', null, act(search)), menuRow('cart', 'Shopping list', null, act(openShopping)), menuRow('people', 'Group members', null, act(family)), menuRow('tag', 'Event types', null, act(kinds)), menuRow('cake', 'Birthdays from contacts', null, act(birthdays)),
-    !PREVIEW && menuRow('bell', 'Reminders', null, act(reminders)),
+    !PREVIEW && menuRow('horn', 'Notify everyone', null, act(tellAll)), !PREVIEW && menuRow('bell', 'Reminders', null, act(reminders)),
     menuRow('share', 'Share with group', null, act(share)),
     !PREVIEW && !installed() && menuRow('phone', 'Put it on your home screen', null, act(install)),
     !PREVIEW && menuRow('print', 'Print this month', null, act(printMonth)), menuRow('file', 'Import and back up', null, act(files)), !PREVIEW && ai.key && menuRow('mic', 'Claude is connected', null, act(connect)), menuRow('gear', 'Settings', null, act(settings))));
@@ -3028,7 +3062,7 @@ function startDemo() {
     E('Coffee with Priya', 2, 600, 60, ['sam']), E('Car service', 3, 480, 60, ['alex']), E('Beach morning', 5, 480, 180, []), E('Camping trip', 9, null, 60, [], { days: 4, place: 'River bend' }), E('Mia’s birthday', 15, null, 60, ['mia'], { rep: { f: 'y', n: 1 } }), E('Sleepover', 11 + 7, 1020, 960, ['mia']), E('Work trip', -4, null, 60, ['sam'], { days: 3 }), E('Haircuts', 7, 930, 45, ['leo', 'mia']),
     E('Put bins out', -7, null, 30, [], { k: 'task', rep: wk(0) }), E('Book car rego', -2, null, 30, ['alex'], { k: 'task' }), E('Buy school shoes', 3, null, 30, ['mia', 'leo'], { k: 'task' }), E('Pay swimming fees', 0, null, 30, ['sam'], { k: 'task', done: { '*': [1, 1] } }), E('Fix the back gate', 0, null, 30, ['alex'], { k: 'task', date: null }), E('Print holiday photos', 0, null, 30, [], { k: 'task', date: null })
   ], types: [['work', 'Work', 11], ['school', 'School', 6], ['sport', 'Sport', 10]].map(([id, name, color], o) => ({ id, name, color, o, u: 1, d: 0 })),
-    shops: [['Coles', 10], ['Bunnings', 1], ['Chemist', 7]].map(([name, color], o) => ({ id: name, name, color, o, u: 1, d: 0 })), buys: [['Milk', 'Coles'], ['Bananas', 'Coles'], ['Bread', 'Coles', 1], ['Gate hinges', 'Bunnings'], ['Sunscreen', 'Chemist'], ['Birthday card', '']].map(([name, shop, got = 0], o) => ({ id: 'b' + o, name, shop, got, o, u: 1, d: 0 })), devices: [] };
+    shops: [['Coles', 10], ['Bunnings', 1], ['Chemist', 7]].map(([name, color], o) => ({ id: name, name, color, o, u: 1, d: 0 })), buys: [['Milk', 'Coles'], ['Bananas', 'Coles'], ['Bread', 'Coles', 1], ['Gate hinges', 'Bunnings'], ['Sunscreen', 'Chemist'], ['Birthday card', '']].map(([name, shop, got = 0], o) => ({ id: 'b' + o, name, shop, got, o, u: 1, d: 0 })), msgs: [], devices: [] };
   for (const i of db.items) i.cat = /trip|shift/i.test(i.title) && !/camp/i.test(i.title) ? 'work' : /school/i.test(i.title) ? 'school' : /swim|cricket|yoga/i.test(i.title) && i.k === 'event' ? 'sport' : undefined;
   start();
 }
